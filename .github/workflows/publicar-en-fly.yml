@@ -11,22 +11,29 @@ on:
 
 concurrency: desplegar
 
+# El token de GitHub de este trabajo solo lee el repositorio
+permissions:
+  contents: read
+
 jobs:
   desplegar:
     runs-on: ubuntu-latest
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      # Las acciones de terceros van fijadas a un commit: si alguien cambia su rama o etiqueta, aquí no entra
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Revisar que esté el token de Fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           if [ -z "$FLY_API_TOKEN" ]; then
             echo "::error::Falta el secreto FLY_API_TOKEN en GitHub (Settings → Secrets and variables → Actions)."
             exit 1
           fi
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      # setup-flyctl no recibe el token: solo los pasos que corren flyctl lo tienen
+      - uses: superfly/flyctl-actions/setup-flyctl@98172f70657cb3e15db199af139be99bd3e61200  # master del 5/12/2026
       - name: Pasar a Fly los datos de WhatsApp
         env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
           WHATSAPP_NUMERO_ID: ${{ secrets.WHATSAPP_NUMERO_ID }}
           WHATSAPP_PLANTILLA: ${{ secrets.WHATSAPP_PLANTILLA }}
@@ -42,10 +49,14 @@ jobs:
             flyctl secrets set --stage -a clinicas-odontologicas-uam "${datos[@]}"
           fi
       - run: flyctl deploy --remote-only -a clinicas-odontologicas-uam
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       # Las máquinas programadas (respaldo diario y recordatorios por WhatsApp) no son del grupo "app": el despliegue no
       # las toca y seguirían con el programa anterior. Se les pone la misma imagen recién publicada, sin arrancarlas
       # (corren solas a su hora).
       - name: Actualizar las máquinas programadas
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           maquinas=$(flyctl machines list -a clinicas-odontologicas-uam --json)
           imagen=$(echo "$maquinas" | jq -r '[.[] | select(.config.metadata.fly_process_group == "app")][0].config.image')
