@@ -463,6 +463,21 @@ lugar = uno("SELECT lugar FROM bitacora ORDER BY id DESC LIMIT 1")["lugar"]
 caso("Desde la red local la bitacora pone la ubicacion de la conexion, no 'Red local', y no muestra la IP",
      lugar != "Red local" and "Red local" not in bitacora and "127.0.0.1" not in bitacora)
 print(f"         (ubicacion encontrada: {lugar or 'sin respuesta del servicio'})")
+caso("La ciudad que se adivina por IP queda marcada como aproximada", lugar == "" or lugar.endswith(m.POR_IP))
+caso("Con la posición del equipo se anota el municipio de la cabecera más cercana, aunque estén a pocos km",
+     m.municipio_de(11.857, -86.238) == "Diriamba, Carazo, Nicaragua"
+     and m.municipio_de(11.848, -86.199) == "Jinotepe, Carazo, Nicaragua"
+     and m.municipio_de(12.136, -86.251).startswith("Managua, Managua"))
+caso("Fuera de Nicaragua (San José, Costa Rica) no se inventa un municipio", m.municipio_de(9.93, -84.08) == "")
+con_gps = m.app.test_client()
+con_gps.environ_base["REMOTE_ADDR"] = "10.7.7.7"
+con_gps.post("/", data={"cif": "00000007", "clave": "uam2026", "lat": "11.86", "lon": "-86.24"})
+con_gps.get("/bitacora.csv")  # la descarga queda anotada en la bitacora
+caso("Si el navegador da su posición al entrar, la bitácora anota el municipio en la entrada y en lo que hace después",
+     [f["lugar"] for f in base.execute("SELECT lugar FROM bitacora WHERE cuenta_id = %s ORDER BY id DESC LIMIT 2",
+                                       (ADMIN,)).fetchall()] == ["Diriamba, Carazo, Nicaragua"] * 2)
+con_gps.post("/", data={"cif": "00000007", "clave": "uam2026", "lat": "nan", "lon": "x"})
+caso("Una posición rara no rompe la entrada", con_gps.get("/menu").status_code == 200)
 m.REDES_UAM[:] = [m.ipaddress.ip_network("10.8.8.0/24")]  # como si 10.8.8.x fuera la red de la universidad
 en_campus = m.app.test_client()
 en_campus.environ_base["REMOTE_ADDR"] = "10.8.8.20"

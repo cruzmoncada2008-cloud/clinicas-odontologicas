@@ -13,6 +13,7 @@ import hmac
 import io
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -149,6 +150,11 @@ ESQUEMA = (Path(__file__).parent / "base-de-datos" / "esquema.sql").read_text(en
 MIGRAR_V15 = (Path(__file__).parent / "base-de-datos" / "migrar-v14-a-v15.sql").read_text(encoding="utf-8")
 # Modelo v16 (odontograma por caras, periodontograma y subgrupos): se corre en cada despliegue, no cambia nada si ya esta
 MODELO_V16 = (Path(__file__).parent / "base-de-datos" / "modelo-v16.sql").read_text(encoding="utf-8")
+# Los 153 municipios de Nicaragua con las coordenadas de su cabecera (de Wikidata), para anotar en la bitacora el
+# municipio desde donde se entro sin mandar la ubicacion a ningun servicio de afuera (ver municipio_de)
+with open(Path(__file__).parent / "base-de-datos" / "municipios-de-nicaragua.csv", encoding="utf-8", newline="") as _f:
+    MUNICIPIOS = [(m["municipio"], m["departamento"], float(m["latitud"]), float(m["longitud"]))
+                  for m in csv.DictReader(_f)]
 
 app = Flask(__name__)
 # Sin SECRET_KEY las sesiones se pierden al reiniciar, pero nunca quedan firmadas con una clave conocida
@@ -876,6 +882,27 @@ def ip_del_usuario():
 REDES_UAM = [ipaddress.ip_network(r.strip(), strict=False) for r in os.environ.get("REDES_UAM", "").split(",")
              if r.strip()]
 EN_LA_UAM = "UAM — red del campus"
+POR_IP = " (aprox. por IP)"
+
+def municipio_de(lat, lon):
+    """'Diriamba, Carazo, Nicaragua': el municipio cuya cabecera esta mas cerca de esa posicion; '' si queda fuera
+    de Nicaragua. Cerca del limite entre dos municipios puede tomar el vecino (las cabeceras estan a pocos km)."""
+    if not (10.7 <= lat <= 15.1 and -87.7 <= lon <= -82.6):  # ponytail: rectangulo del pais; en la frontera puede caer adentro
+        return ""
+    escala = math.cos(math.radians(lat))  # un grado de longitud mide menos que uno de latitud
+    m = min(MUNICIPIOS, key=lambda m: (m[2] - lat) ** 2 + ((m[3] - lon) * escala) ** 2)
+    return f"{m[0]}, {m[1]}, Nicaragua"
+
+def anotar_lugar_del_equipo():
+    """Al entrar, el navegador manda su posicion si la persona lo permitio (static/ubicacion.js). La sesion queda
+    con el municipio, que es lo que anota la bitacora; la posicion no se guarda en ningun lado."""
+    try:
+        lugar = municipio_de(float(request.form["lat"]), float(request.form["lon"]))
+    except (KeyError, ValueError):  # no dio permiso, tardo o mando algo raro: queda la ubicacion por IP
+        return
+    ip = ip_del_usuario()
+    if lugar and not de_la_uam(ip):  # en el campus, «UAM — red del campus» dice mas
+        session["lugar"] = [ip, lugar]
 
 def de_la_uam(ip):
     try:
@@ -899,8 +926,10 @@ def lugar_de(ip):
                                         timeout=1) as r:
                 datos = json.load(r)
             partes = [datos[c] for c in ("city", "region", "country") if datos.get("success") and datos.get(c)]
-            # Con el sistema corriendo dentro de la red de la UAM, la IP publica es la que trae la respuesta
-            lugar = EN_LA_UAM if de_la_uam(datos.get("ip", "")) else ", ".join(dict.fromkeys(partes))
+            # Con el sistema corriendo dentro de la red de la UAM, la IP publica es la que trae la respuesta.
+            # La ciudad por IP es la del proveedor de internet (muchos registran sus IP en Managua): se marca aproximada
+            lugar = EN_LA_UAM if de_la_uam(datos.get("ip", "")) else (
+                ", ".join(dict.fromkeys(partes)) + POR_IP if partes else "")
     except (OSError, ValueError):  # sin respuesta del servicio o IP rara: la accion se anota igual
         lugar = ""
     session["lugar"] = [ip, lugar]
@@ -1068,6 +1097,7 @@ def entrar():
                 session.permanent = True  # cuenta los 15 min desde la ultima pagina que se abrio
                 session["cuenta"] = cuenta["id"]
                 session["version"] = cuenta["sesion_version"]
+                anotar_lugar_del_equipo()
                 anotar("Entró al sistema")
                 destino = session.pop("codigo_clase", None)  # venia de escanear el QR de una clase
                 return marcar_sesion(redirect(url_for("registro", codigo=destino) if destino else url_for("menu")))
@@ -2607,6 +2637,7 @@ def registro(codigo):
                 session.clear()
                 session.permanent = True
                 session["cuenta"] = cid
+                anotar_lugar_del_equipo()
                 anotar(f"Creó su cuenta con un código del grupo {k['nombre']}")
                 flash("Cuenta creada. La próxima vez entre con su CIF y la contraseña que acaba de crear.", "ok")
                 return marcar_sesion(redirect(url_for("menu")))
