@@ -5,3 +5,11 @@ migraciones/
 fly.toml
 documentacion/
 archivos/
+# Nunca dentro de la imagen: el historial, los secretos locales y archivos sueltos de la raiz
+# (*.jpg/*.jpeg solo cuentan en la raiz: static/fondo-inicio-de-sesion.jpg si entra)
+.git
+.github
+.env
+.venv/
+*.jpg
+*.jpeg

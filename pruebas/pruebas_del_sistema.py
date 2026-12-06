@@ -865,6 +865,11 @@ for i in range(m.FALLOS_POR_IP):  # cada intento con otro CIF: asi ninguna cuent
 caso("Demasiadas contraseñas equivocadas desde una misma red la frenan, aunque sean de cuentas distintas",
      "Demasiados intentos" in texto(desde_red.post("/", data={"cif": "00000002", "clave": "uam2026"}))
      and m.app.test_client().post("/", data={"cif": "00000002", "clave": "uam2026"}).status_code == 302)
+con_sesion = cliente("00000002")
+con_sesion.environ_base["REMOTE_ADDR"] = "10.9.9.9"  # la misma red, ya frenada
+caso("Con la red frenada, en Cambiar contraseña tampoco se puede seguir probando la actual",
+     "Demasiados intentos" in texto(con_sesion.post("/mi-clave", data={"actual": "uam2026", "nueva": "x" * 9,
+                                                                         "nueva2": "y" * 9})))
 
 # Registro con el código de una clase: el estudiante nuevo crea su propia cuenta
 anon = m.app.test_client()
@@ -1246,6 +1251,13 @@ por_detalle = texto(admin.get("/bitacora", query_string={"accion": "inscribio gr
 caso("También busca en el detalle y lo muestra", "usó código de invitación" in por_detalle and "se inscribió en el grupo" in por_detalle)
 caso("El usuario también se busca sin mayúsculas",
      "Pidió 5 rollos de Algodón" in texto(admin.get("/bitacora", query_string={"usuario": "GABRIEL ESPINOZA"})))
+del_profe = texto(profe.get("/bitacora"))
+caso("El profesor ve en la bitácora lo suyo y lo de sus estudiantes, pero no lo de la Facultad ni de otros grupos",
+     "Generó 4 códigos QR" in del_profe and "Entró al sistema" in del_profe
+     and "Creó la cuenta de Nuevo Estudiante" not in del_profe and "Creó el grupo" not in del_profe
+     and "Ningún movimiento con esos filtros" in texto(profe.get("/bitacora", query_string={"usuario": "00000009"}))
+     and "Creó la cuenta de Nuevo Estudiante" in texto(admin.get("/bitacora")))
+caso("Y lo mismo en la descarga CSV", "Creó el grupo" not in profe.get("/bitacora.csv").data.decode("utf-8-sig"))
 hoja = admin.get("/bitacora.csv", query_string={"accion": "solicitud"})
 caso("La bitácora filtrada se descarga en CSV para Excel, con tildes y su encabezado",
      hoja.mimetype == "text/csv" and hoja.data.startswith("﻿Fecha y hora,Usuario".encode())

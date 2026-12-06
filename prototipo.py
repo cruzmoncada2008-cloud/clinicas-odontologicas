@@ -2705,7 +2705,7 @@ def comentarios():
 
 @app.route("/bitacora")
 def bitacora():
-    """Quién hizo qué y a qué hora. La revisan el profesor y la Facultad."""
+    """Quién hizo qué y a qué hora. La revisan el profesor (lo de sus estudiantes) y la Facultad (todo)."""
     if quien()[2] == "estudiante":
         return redirect(url_for("menu"))
     f = filtros_de_bitacora()
@@ -2757,10 +2757,15 @@ SIN_TILDES = "translate(lower({}), 'áàäâéèëêíìïîóòöôúùüûñ',
 def movimientos(f, limite=None):
     """Los movimientos de la bitacora con esos filtros, del mas nuevo al mas viejo. Usuario y accion se buscan
     sin importar tildes ni mayusculas; cada palabra de la accion tiene que aparecer, en cualquier orden, en la
-    accion o en su detalle."""
+    accion o en su detalle. La Facultad ve todo; el profesor, solo lo suyo y lo de los estudiantes que supervisa
+    (RNF06: la bitacora nombra pacientes y cedulas, y los de otros grupos no son suyos)."""
     como = lambda t: "%" + re.sub(r"([\\%_])", r"\\\1", sin_tildes(t)) + "%"  # noqa: E731
     dia = "(b.creado_en AT TIME ZONE 'America/Managua')::date"
     condiciones, args = ["true"], []
+    yo, _, rol = quien()
+    if rol == "profesor":
+        condiciones.append("(b.cuenta_id = %s OR es_profesor_de(%s, b.cuenta_id))")
+        args += [yo, yo]
     if f["desde"]:
         condiciones.append(f"{dia} >= %s::date")
         args.append(f["desde"])
@@ -2935,7 +2940,9 @@ def mi_clave():
     debe = cuentas()[yo]["debe_cambiar_clave"]
     if request.method == "POST":
         actual, nueva = request.form.get("actual", ""), request.form.get("nueva", "")
-        if not clave_correcta(sql("SELECT clave_hash FROM cuentas WHERE id = %s", yo).fetchone()["clave_hash"], actual):
+        if ip_frenada(ip_del_usuario()):  # con una sesion robada no se puede adivinar la contraseña actual
+            flash(DEMASIADOS_DESDE_LA_RED, "error")
+        elif not clave_correcta(sql("SELECT clave_hash FROM cuentas WHERE id = %s", yo).fetchone()["clave_hash"], actual):
             flash("La contraseña actual no es correcta.", "error")
             ip_frenada(ip_del_usuario(), sumar=True)
         elif len(nueva) < CLAVE_MINIMA:
