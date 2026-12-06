@@ -48,7 +48,9 @@ CUENTAS_INICIALES = {"00000001": ("Dra. Grace Mendoza", "profesor", None),
                      "00000002": ("Grace Alvarado", "estudiante", 1),
                      "00000005": ("Gabriel Espinoza", "estudiante", 1),
                      "00000007": ("Gina Saavedra", "facultad", None)}
-CLAVE_INICIAL = os.environ.get("CLAVE_INICIAL", "uam2026")  # se guarda cifrada, nunca en texto plano
+# Se guarda cifrada, nunca en texto plano. El repositorio es publico: en Fly no hay clave por defecto y, sin
+# CLAVE_INICIAL, las cuentas iniciales no se crean. "uam2026" solo vale en la computadora de desarrollo y en las pruebas
+CLAVE_INICIAL = os.environ.get("CLAVE_INICIAL") or (None if "FLY_APP_NAME" in os.environ else "uam2026")
 CORREO_PENDIENTE = "@correo-pendiente.uam"  # correo provisional de una cuenta que todavía no tiene el suyo
 # Dirección pública del sistema: es la que va en el QR de las clases, para que abra desde el celular del
 # estudiante aunque el profesor tenga el sistema abierto en otra dirección (por ejemplo, localhost)
@@ -137,6 +139,8 @@ DEL_PACIENTE = {"nacimiento": "Fecha de nacimiento", "sexo": "Sexo"}
 HISTORIA_COMPLETA = ("nacimiento", "sexo", "emergencia_nombre", "emergencia_telefono", "antecedentes", "alergias",
                      "medicamentos", "presion", "examen_intraoral", "diagnostico")
 IMAGEN_MAXIMA = 5 * 1024 * 1024  # RNF09: fotos JPG o PNG de hasta 5 MB
+PIXELES_MAXIMOS = 40_000_000  # de una foto subida, para que no llene la memoria al abrirla
+FIRMA_MAXIMA = 300_000  # caracteres de la firma dibujada (PNG en base64); una normal pesa unos 20 000
 REVISIONES = {"": "Sin pedir", "pedida": "Pedida, esperando al profesor", "aprobada": "Aprobada",
               "devuelta": "Devuelta para corregir"}
 
@@ -216,6 +220,27 @@ def clave_correcta(cifrada, clave):
     with _claves:
         return _revisar(cifrada, clave)
 
+# Con un CIF que no existe tambien se revisa una clave (esta, que no es de nadie): asi la respuesta tarda lo mismo
+# y no delata que cuentas existen
+CLAVE_DE_RELLENO = _cifrar(secrets.token_hex())
+
+# Ademas del bloqueo de cada cuenta, un tope de claves equivocadas por IP: sin el, se podria probar una clave
+# comun en cientos de CIF sin bloquear ninguno. Es alto porque las computadoras de la clinica salen por la misma IP
+FALLOS_POR_IP, MINUTOS_POR_IP = 50, 10
+_fallos_ip = {}  # ponytail: en memoria y por proceso (2 de gunicorn: el tope real es el doble); a la base si hay varias maquinas
+_candado_ip = threading.Lock()
+
+def ip_frenada(ip, sumar=False):
+    """True si desde esa IP hubo FALLOS_POR_IP intentos fallidos en los ultimos minutos. Con sumar anota uno mas."""
+    ahora = datetime.now().timestamp()
+    with _candado_ip:
+        recientes = [t for t in _fallos_ip.pop(ip, []) if ahora - t < MINUTOS_POR_IP * 60] + ([ahora] if sumar else [])
+        if recientes:
+            _fallos_ip[ip] = recientes
+        return len(recientes) >= FALLOS_POR_IP
+
+DEMASIADOS_DESDE_LA_RED = f"Demasiados intentos fallidos desde esta red. Espere {MINUTOS_POR_IP} minutos."
+
 def sql(consulta, *args):
     # Sin argumentos no se buscan marcadores: asi un % escrito en la consulta (o en esquema.sql) es un % normal
     return bd().execute(consulta, args or None)
@@ -228,6 +253,9 @@ def crear_tablas():
             # Fallar aqui detiene el despliegue y la version anterior sigue funcionando
             raise SystemExit("Falta configurar el almacenamiento de fotos: ALMACEN_BUCKET, ALMACEN_ENDPOINT,"
                              " ALMACEN_ID y ALMACEN_CLAVE (fly secrets set ...).")
+        if "FLY_APP_NAME" in os.environ and not os.environ.get("SECRET_KEY"):
+            # Sin ella cada proceso de gunicorn firma las sesiones con otra clave y los usuarios salen al azar
+            raise SystemExit("Falta SECRET_KEY (fly secrets set SECRET_KEY=...).")
         if modelo_anterior():
             # Fallar aqui detiene el despliegue: la base se pasa al modelo nuevo a proposito, nunca sola
             raise SystemExit("La base tiene el modelo de datos anterior a la v14. Pásela con"
@@ -241,7 +269,9 @@ def crear_tablas():
             print("Modelo de datos pasado de v14 a v15 (tabla inscripciones).")
         with bd().transaction():
             sql(MODELO_V16)
-        for cif, (nombre, rol, anio) in CUENTAS_INICIALES.items():
+        if not CLAVE_INICIAL:
+            print("CLAVE_INICIAL no está configurada: no se crean las cuentas iniciales.")
+        for cif, (nombre, rol, anio) in CUENTAS_INICIALES.items() if CLAVE_INICIAL else ():
             sql("INSERT INTO cuentas (cif, nombre, correo, anio, rol, clave_hash) VALUES (%s, %s, %s, %s, %s, %s)"
                 " ON CONFLICT (cif) DO NOTHING", cif, nombre, cif + CORREO_PENDIENTE, anio, rol, cifrar(CLAVE_INICIAL))
         # Las clínicas se crean una sola vez: 30 de pregrado y 20 de posgrado, como en el plano del edificio
@@ -750,6 +780,10 @@ def foto_jpeg(archivo):
         with Image.open(io.BytesIO(datos)) as imagen:
             if imagen.format not in ("JPEG", "MPO", "PNG"):  # MPO: JPEG de algunas camaras
                 return None
+            # Un PNG de 5 MB puede decir que mide 170 millones de pixeles y al abrirlo llenar la memoria de la
+            # maquina (512 MB). El tamano se lee sin descomprimir; 40 MP alcanzan para la camara de cualquier celular
+            if imagen.width * imagen.height > PIXELES_MAXIMOS:
+                return None
             imagen = ImageOps.exif_transpose(imagen).convert("RGB")  # el celular guarda la foto girada
             imagen.thumbnail((FOTO_LADO, FOTO_LADO))
             salida = io.BytesIO()
@@ -814,10 +848,12 @@ def borrar_archivos(urls):
             app.logger.warning("No se pudo borrar el archivo %s", url)
 
 def cuentas():
-    """id de la cuenta -> su fila (id, cif, nombre, rol, activa). Se lee una vez por peticion."""
+    """id de la cuenta -> su fila (id, cif, nombre, rol, activa, debe_cambiar_clave, sesion_version). Se lee una
+    vez por peticion."""
     # ponytail: trae todas las cuentas cada vez; filtrar por id si llegan a ser miles
     if "cuentas" not in g:
-        g.cuentas = {f["id"]: f for f in sql("SELECT id, cif, nombre, rol, activa FROM cuentas").fetchall()}
+        g.cuentas = {f["id"]: f for f in sql("SELECT id, cif, nombre, rol, activa, debe_cambiar_clave, sesion_version"
+                                             " FROM cuentas").fetchall()}
     return g.cuentas
 
 def por_cif(cif):
@@ -825,9 +861,11 @@ def por_cif(cif):
     return next((c for c in cuentas().values() if c["cif"] == cif), None)
 
 def quien():
-    """(id, nombre, rol) de quien entro; None si no hay sesion o si la Facultad desactivo la cuenta."""
+    """(id, nombre, rol) de quien entro; None si no hay sesion, si la Facultad desactivo la cuenta o si su
+    contraseña cambio despues de entrar (eso cierra las demas sesiones abiertas: sesion_version)."""
     c = cuentas().get(session.get("cuenta"))
-    return (c["id"], c["nombre"], c["rol"]) if c and c["activa"] else None
+    vigente = c and c["activa"] and session.get("version", 0) == c["sesion_version"]
+    return (c["id"], c["nombre"], c["rol"]) if vigente else None
 
 def ip_del_usuario():
     # En Fly la IP real llega en Fly-Client-IP; fuera de Fly ese encabezado lo podria inventar cualquiera
@@ -841,7 +879,7 @@ def lugar_de(ip):
     try:
         # Una IP de la red local no dice dónde está: se usa la conexión a internet de esa misma red
         consulta = ip if ipaddress.ip_address(ip).is_global else ""
-        with urllib.request.urlopen(f"https://ipwho.is/{consulta}?fields=success,city,region,country", timeout=3) as r:
+        with urllib.request.urlopen(f"https://ipwho.is/{consulta}?fields=success,city,region,country", timeout=1) as r:
             datos = json.load(r)
         partes = [datos[c] for c in ("city", "region", "country") if datos.get("success") and datos.get(c)]
         lugar = ", ".join(dict.fromkeys(partes))  # "Managua, Managua, Nicaragua" -> "Managua, Nicaragua"
@@ -937,9 +975,43 @@ def todas_las_salas():
 
 
 @app.before_request
+def revisar_origen():
+    """CSRF: un formulario enviado desde otro sitio se rechaza. Los navegadores dicen de donde viene un POST (Origin,
+    o al menos Referer); si no lo dicen, ya frena la cookie SameSite=Lax. El webhook de WhatsApp lo firma Meta."""
+    if request.method != "POST" or request.endpoint == "whatsapp_respuestas":
+        return
+    origen = request.headers.get("Origin") or request.headers.get("Referer")
+    if origen and urllib.parse.urlsplit(origen).netloc != request.host:
+        abort(403)
+
+
+@app.before_request
 def exigir_sesion():
-    if request.endpoint not in ("entrar", "registro", "static", "whatsapp_respuestas", "privacidad") and quien() is None:
+    if request.endpoint in ("entrar", "registro", "static", "whatsapp_respuestas", "privacidad"):
+        return
+    yo = quien()
+    if yo is None:
         return redirect(url_for("entrar"))
+    # A quien la Facultad le puso la contraseña la cambia por una que solo sepa el antes de seguir
+    if cuentas()[yo[0]]["debe_cambiar_clave"] and request.endpoint not in ("mi_clave", "salir"):
+        return redirect(url_for("mi_clave"))
+
+
+@app.after_request
+def encabezados_de_seguridad(respuesta):
+    """Que ningun otro sitio muestre el sistema dentro de un marco (para engañar un clic en Aprobar o Firmar), que
+    solo corra el JavaScript de static/ y que las direcciones (como la de un codigo QR) no salgan a otros sitios."""
+    h = respuesta.headers
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("Referrer-Policy", "same-origin")
+    # img-src https: por las fotos, que se ven con un enlace firmado del almacen; data: por los QR y la firma
+    h.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';"
+                 " img-src 'self' data: https:; frame-ancestors 'none'; form-action 'self'; base-uri 'self';"
+                 " object-src 'none'")
+    if app.config["SESSION_COOKIE_SECURE"]:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return respuesta
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -948,8 +1020,8 @@ def entrar():
     cerrada = request.method == "GET" and request.cookies.get(HUBO_SESION) and quien() is None
     if cerrada:
         minutos = int(app.permanent_session_lifetime.total_seconds() // 60)
-        datos["aviso"] = ("Su sesión se cerró porque la Facultad desactivó esta cuenta. Consulte con la Facultad."
-                          if session.pop("cuenta", None) else
+        datos["aviso"] = ("Su sesión se cerró porque la Facultad desactivó esta cuenta o se cambió su contraseña."
+                          " Entre de nuevo o consulte con la Facultad." if session.pop("cuenta", None) else
                           f"Su sesión se cerró porque pasaron {minutos} minutos sin usar el sistema. "
                           "Así nadie más puede ver sus datos en una computadora compartida. Entre de nuevo.")
     if request.method == "POST":
@@ -960,9 +1032,14 @@ def entrar():
             datos["error_cif"] = "Escriba su CIF."
         if not clave:
             datos["error_clave"] = "Escriba su contraseña."
-        if cif and clave:
-            cuenta = sql("SELECT id, clave_hash, activa, ceil(extract(epoch FROM bloqueada_hasta - now()) / 60) AS espera"
+        if cif and clave and ip_frenada(ip_del_usuario()):
+            datos["aviso"] = DEMASIADOS_DESDE_LA_RED
+        elif cif and clave:
+            cuenta = sql("SELECT id, clave_hash, activa, sesion_version,"
+                         " ceil(extract(epoch FROM bloqueada_hasta - now()) / 60) AS espera"
                          " FROM cuentas WHERE cif = %s", cif).fetchone()
+            if not cuenta:
+                clave_correcta(CLAVE_DE_RELLENO, clave)  # tarda lo mismo que con un CIF que existe
             if cuenta and cuenta["espera"] and cuenta["espera"] > 0:
                 # Mientras esta bloqueada ni se mira la clave: asi no se puede seguir probando
                 datos["aviso"] = f"Cuenta bloqueada por intentos fallidos. Intente de nuevo en {cuenta['espera']:.0f} min."
@@ -972,11 +1049,13 @@ def entrar():
                 sql("UPDATE cuentas SET fallos = 0 WHERE id = %s", cuenta["id"])
                 session.permanent = True  # cuenta los 15 min desde la ultima pagina que se abrio
                 session["cuenta"] = cuenta["id"]
+                session["version"] = cuenta["sesion_version"]
                 anotar("Entró al sistema")
                 destino = session.pop("codigo_clase", None)  # venia de escanear el QR de una clase
                 return marcar_sesion(redirect(url_for("registro", codigo=destino) if destino else url_for("menu")))
             else:
                 datos["aviso"] = "CIF o contraseña incorrectos."
+                ip_frenada(ip_del_usuario(), sumar=True)
                 if cuenta and sql("UPDATE cuentas SET fallos = fallos + 1 WHERE id = %s RETURNING fallos",
                                   cuenta["id"]).fetchone()["fallos"] >= FALLOS_MAXIMOS:
                     sql("UPDATE cuentas SET fallos = 0, bloqueada_hasta = now() + %s * interval '1 minute' "
@@ -1372,6 +1451,16 @@ def cerrar(pid):
                            pendientes=[t for t in plan_de(pid) if not t["cita_id"]])
 
 
+def firma_valida(firma):
+    """True si la firma (data:image/png;base64,...) es de verdad una imagen PNG."""
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(firma.split(",", 1)[1], validate=True))) as imagen:
+            imagen.verify()
+            return imagen.format == "PNG"
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return False
+
+
 @app.route("/pacientes/<int:pid>/consentimiento", methods=["GET", "POST"])
 def consentimiento(pid):
     """Consentimiento informado del paciente, que firma con el dedo o el mouse. El docente no firma."""
@@ -1382,6 +1471,8 @@ def consentimiento(pid):
         firma = request.form.get("firma", "")
         if not firma.startswith("data:image/png;base64,"):
             flash("Falta la firma del paciente: dibújela con el dedo o el mouse.", "error")
+        elif len(firma) > FIRMA_MAXIMA or not firma_valida(firma):
+            flash("La firma no se pudo leer. Bórrela y vuelva a dibujarla.", "error")
         else:
             sql("UPDATE pacientes SET firma = %s, firmado_en = now() WHERE id = %s", firma, pid)
             anotar(f"Recogió la firma del consentimiento informado de {p['nombre']}")
@@ -2191,7 +2282,9 @@ def administrar_cuentas():
             elif c:
                 flash("Ya existe una cuenta con ese CIF.", "error")
             else:
-                sql("INSERT INTO cuentas (cif, nombre, correo, anio, rol, clave_hash) VALUES (%s, %s, %s, %s, %s, %s)",
+                # La contraseña la puso la Facultad: al entrar, la persona la cambia por una que solo sepa ella
+                sql("INSERT INTO cuentas (cif, nombre, correo, anio, rol, clave_hash, debe_cambiar_clave)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, true)",
                     cif, f["nombre"], f["correo"], anio if f["rol"] == "estudiante" else None, f["rol"], cifrar(clave))
                 anotar(f"Creó la cuenta de {f['nombre']} ({cif}, {ROLES[f['rol']]})")
                 flash(f"Cuenta de {f['nombre']} creada. Dele la contraseña en privado.", "ok")
@@ -2199,8 +2292,9 @@ def administrar_cuentas():
             if len(clave) < CLAVE_MINIMA:
                 flash(f"La contraseña debe tener al menos {CLAVE_MINIMA} caracteres.", "error")
             else:
-                sql("UPDATE cuentas SET clave_hash = %s, fallos = 0, bloqueada_hasta = NULL WHERE id = %s",
-                    cifrar(clave), c["id"])
+                # Cierra las sesiones que tenia abiertas y le pide cambiarla al entrar
+                sql("UPDATE cuentas SET clave_hash = %s, fallos = 0, bloqueada_hasta = NULL, debe_cambiar_clave = true,"
+                    " sesion_version = sesion_version + 1 WHERE id = %s", cifrar(clave), c["id"])
                 anotar(f"Le puso una contraseña nueva a {c['nombre']} ({cif})")
                 flash(f"Contraseña de {c['nombre']} cambiada; si estaba bloqueada, ya puede entrar.", "ok")
         elif accion == "activa" and c:
@@ -2210,7 +2304,9 @@ def administrar_cuentas():
                 fila = sql("UPDATE cuentas SET activa = NOT activa WHERE id = %s RETURNING nombre, activa", c["id"]).fetchone()
                 anotar(("Activó" if fila["activa"] else "Desactivó") + f" la cuenta de {fila['nombre']} ({cif})")
                 flash(f"Cuenta de {fila['nombre']} " + ("activada." if fila["activa"] else "desactivada."), "ok")
-        return redirect(url_for("administrar_cuentas", **request.args))
+        # Solo los filtros de la lista: url_for tambien entiende _external, _scheme y _anchor
+        return redirect(url_for("administrar_cuentas", **{k: request.args[k] for k in ("rol", "estado")
+                                                          if request.args.get(k)}))
     filtro = {"rol": request.args.get("rol", ""), "estado": request.args.get("estado", "")}
     return render_template("cuentas.html", **comun(), roles=ROLES, clave_minima=CLAVE_MINIMA, filtro=filtro,
                            anios=ANIOS, nombre_de=nombre_de, correo_pendiente=CORREO_PENDIENTE, lista=sql(
@@ -2441,7 +2537,9 @@ def registro(codigo):
     k = invitacion and sql(CLASES + " WHERE k.id = %s", invitacion["clase_id"]).fetchone()
     datos = {"cif": "", "nombre": "", "correo": "", "anio": None, "errores": {}}
     yo = quien()
-    if request.method == "POST" and invitacion and invitacion["estado"] == "Disponible":
+    if request.method == "POST" and ip_frenada(ip_del_usuario()):
+        flash(DEMASIADOS_DESDE_LA_RED, "error")
+    elif request.method == "POST" and invitacion and invitacion["estado"] == "Disponible":
         if request.form.get("accion") == "entrar":  # ya tiene cuenta: inicia sesion y vuelve aqui
             session["codigo_clase"] = codigo
             return redirect(url_for("entrar"))
@@ -2472,7 +2570,9 @@ def registro(codigo):
             errores["clave"] = f"La contraseña debe tener al menos {CLAVE_MINIMA} caracteres."
         elif clave != request.form.get("clave2", ""):
             errores["clave2"] = "Las dos contraseñas no son iguales."
-        if not errores:
+        if errores:  # cuenta como intento fallido: "ese CIF ya existe" serviria para averiguar CIF
+            ip_frenada(ip_del_usuario(), sumar=True)
+        else:
             cifrada = cifrar(clave)
             try:
                 with bd().transaction():  # la cuenta y su entrada a la clase, juntas o ninguna
@@ -2613,6 +2713,13 @@ def bitacora():
                            roles=ROLES)
 
 
+def celda_csv(valor):
+    """El valor para una celda del CSV. Lo que empieza con = + - @ Excel lo ejecuta como formula, y la bitacora
+    trae texto que escriben los usuarios (el nombre de un paciente, un motivo): se le antepone un apostrofo."""
+    texto = str(valor or "")
+    return "'" + texto if texto[:1] in ("=", "+", "-", "@", "\t", "\r") else texto
+
+
 @app.route("/bitacora.csv")
 def bitacora_csv():
     """Lo filtrado de la bitacora, completo (sin el tope de 500), para abrirlo en Excel. La descarga se anota."""
@@ -2623,8 +2730,8 @@ def bitacora_csv():
     hoja = csv.writer(salida)
     hoja.writerow(["Fecha y hora", "Usuario", "CIF", "Rol", "Acción", "Detalle", "Ubicación"])
     for l in movimientos(f):
-        hoja.writerow([l["cuando"], l["nombre"], l["cif"], ROLES.get(l["rol"], "Sistema"), l["accion"],
-                       l["detalle"] or "", l["lugar"]])
+        hoja.writerow([celda_csv(v) for v in (l["cuando"], l["nombre"], l["cif"], ROLES.get(l["rol"], "Sistema"),
+                                              l["accion"], l["detalle"], l["lugar"])])
     usados = ", ".join(f"{c} {v}" for c, v in f.items() if v)
     anotar("Descargó la bitácora" + (f" ({usados})" if usados else ""))
     return Response(salida.getvalue().encode("utf-8-sig"), mimetype="text/csv", headers={
@@ -2820,7 +2927,35 @@ def privacidad():
     return render_template("politica-de-privacidad.html")
 
 
-@app.route("/salir")
+@app.route("/mi-clave", methods=["GET", "POST"])
+def mi_clave():
+    """Cada quien cambia su contraseña. Es obligatorio la primera vez que entra con una que le puso la Facultad.
+    Al cambiarla se cierran sus otras sesiones abiertas."""
+    yo = quien()[0]
+    debe = cuentas()[yo]["debe_cambiar_clave"]
+    if request.method == "POST":
+        actual, nueva = request.form.get("actual", ""), request.form.get("nueva", "")
+        if not clave_correcta(sql("SELECT clave_hash FROM cuentas WHERE id = %s", yo).fetchone()["clave_hash"], actual):
+            flash("La contraseña actual no es correcta.", "error")
+            ip_frenada(ip_del_usuario(), sumar=True)
+        elif len(nueva) < CLAVE_MINIMA:
+            flash(f"La contraseña nueva debe tener al menos {CLAVE_MINIMA} caracteres.", "error")
+        elif nueva != request.form.get("nueva2", ""):
+            flash("Las dos contraseñas nuevas no son iguales.", "error")
+        elif nueva == actual:
+            flash("La contraseña nueva tiene que ser distinta de la actual.", "error")
+        else:
+            session["version"] = sql("UPDATE cuentas SET clave_hash = %s, debe_cambiar_clave = false,"
+                                     " sesion_version = sesion_version + 1 WHERE id = %s RETURNING sesion_version",
+                                     cifrar(nueva), yo).fetchone()["sesion_version"]
+            g.pop("cuentas", None)  # ya con la version nueva
+            anotar("Cambió su contraseña")
+            flash("Contraseña cambiada.", "ok")
+            return redirect(url_for("menu"))
+    return render_template("mi-clave.html", **comun(), debe=debe, clave_minima=CLAVE_MINIMA)
+
+
+@app.route("/salir", methods=["POST"])
 def salir():
     session.clear()
     respuesta = redirect(url_for("entrar"))

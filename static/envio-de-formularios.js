@@ -13,3 +13,13 @@ addEventListener("pageshow", e => {
   document.querySelectorAll("form[aria-busy]").forEach(f => f.removeAttribute("aria-busy"));
   document.querySelectorAll(".cargando").forEach(b => b.classList.remove("cargando"));
 });
+// Un <select data-enviar> manda su formulario al elegir (la página no lleva JavaScript escrito en el HTML: la
+// política de seguridad, CSP, solo deja correr los archivos de static/)
+document.addEventListener("change", e => {
+  if (e.target.matches("select[data-enviar]")) e.target.form.submit();
+});
+// En el celular cada fila de una tabla se ve como una tarjeta: cada celda lleva el nombre de su columna
+for (const t of document.querySelectorAll("table:has(thead)")) {
+  const titulos = [...t.querySelectorAll("thead th")].map(th => th.textContent.trim());
+  for (const tr of t.tBodies[0]?.rows ?? []) [...tr.cells].forEach((td, i) => td.dataset.label = titulos[i] ?? "");
+}

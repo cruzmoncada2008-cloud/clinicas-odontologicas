@@ -24,6 +24,10 @@ p { margin: 0 0 8px; }
 .titulo small { display: block; font-size: 12px; font-weight: 400; color: var(--tenue); }
 .sesion { font-size: 13px; color: var(--tenue); }
 .sesion a { margin-left: 10px; }
+/* Salir es un formulario (POST, para que otro sitio no pueda cerrar la sesion), pero se ve como enlace */
+.sesion form { display: inline; }
+.sesion form button { margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; color: var(--azul);
+                      text-decoration: underline; cursor: pointer; }
 
 /* pestanas (como un Notebook de Tkinter) */
 .pestanas { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; position: relative; z-index: 1; margin-bottom: -1px; }

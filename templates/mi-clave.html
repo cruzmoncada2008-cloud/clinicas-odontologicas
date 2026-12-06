@@ -1,0 +1,27 @@
+{% extends "plantilla-base.html" %}
+{% block titulo %}Cambiar contraseña - Clínicas Odontológicas{% endblock %}
+{% block contenido %}
+  <h2>Cambiar contraseña</h2>
+  {% if debe %}
+  <p>La contraseña con que entró se la dio la Facultad. Antes de seguir, cámbiela por una que solo usted sepa.</p>
+  {% else %}
+  <p><a href="{{ url_for('menu') }}">&larr; Volver al inicio</a></p>
+  {% endif %}
+
+  <form method="post">
+    <fieldset>
+      <legend>Contraseña nueva</legend>
+      <div class="campo"><span>Contraseña actual: *</span>
+        <input type="password" name="actual" autocomplete="current-password" required></div>
+      <div class="campo"><span>Contraseña nueva: *</span>
+        <input type="password" name="nueva" autocomplete="new-password" minlength="{{ clave_minima }}" required></div>
+      <div class="campo"><span>Repita la nueva: *</span>
+        <input type="password" name="nueva2" autocomplete="new-password" minlength="{{ clave_minima }}" required></div>
+      <p class="tenue">Al menos {{ clave_minima }} caracteres. Al cambiarla se cierran sus sesiones abiertas en otras
+         computadoras.</p>
+      <div class="acciones">
+        <button class="btn">Guardar</button>
+      </div>
+    </fieldset>
+  </form>
+{% endblock %}

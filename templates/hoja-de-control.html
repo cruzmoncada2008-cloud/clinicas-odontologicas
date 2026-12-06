@@ -37,7 +37,7 @@
   {% else %}
   <form method="get" class="sin-imprimir en-linea">
     <label for="estudiante">Estudiante</label>
-    <select id="estudiante" name="estudiante" onchange="this.form.submit()">
+    <select id="estudiante" name="estudiante" data-enviar>
       <option value="">Todos</option>
       {% for c, n in estudiantes %}<option value="{{ c }}" {{ 'selected' if c == elegido }}>{{ n }}</option>{% endfor %}
     </select>

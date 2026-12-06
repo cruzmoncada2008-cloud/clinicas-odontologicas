@@ -108,7 +108,7 @@ caso("Si la sesion vence, la entrada dice por que se cerro",
      "pasaron 15 minutos sin usar el sistema" in texto(vence.get("/pacientes", follow_redirects=True)))
 caso("Ese aviso sale una sola vez", "pasaron 15 minutos" not in texto(vence.get("/")))
 sale = cliente("00000002")
-sale.get("/salir")
+sale.post("/salir")
 caso("Quien sale con el boton no ve el aviso de sesion vencida", "pasaron 15 minutos" not in texto(sale.get("/")))
 
 # ---- Clases y códigos QR: el profesor crea su clase y cada estudiante entra con un código de un solo uso
@@ -375,6 +375,9 @@ FIRMA = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7wAAAA
          "FUlEQVR4nGNkYGD4z4AHMOGTpI4CAIIUAQeqcFo1AAAAAElFTkSuQmCC")
 grace.post(f"/pacientes/{pid}/consentimiento", data={"firma": "Luis Pérez"})
 caso("La firma escrita a mano no cuenta: el paciente la dibuja", paciente()["firma"] == "")
+grace.post(f"/pacientes/{pid}/consentimiento", data={"firma": "data:image/png;base64," + "A" * (m.FIRMA_MAXIMA + 1)})
+grace.post(f"/pacientes/{pid}/consentimiento", data={"firma": "data:image/png;base64,bm8gZXMgdW5hIGltYWdlbg=="})
+caso("Una firma enorme o que no es una imagen PNG no se guarda", paciente()["firma"] == "")
 grace.post(f"/pacientes/{pid}/consentimiento", data={"firma": FIRMA})
 hoja = texto(grace.get(f"/pacientes/{pid}/consentimiento"))
 caso("El consentimiento se imprime con la firma dibujada del paciente",
@@ -823,6 +826,46 @@ admin.post("/cuentas", data={"accion": "clave", "cif": "00000009", "clave": "otr
 caso("Ponerle una contraseña nueva desbloquea la cuenta",
      m.app.test_client().post("/", data={"cif": "00000009", "clave": "otra-clave-2"}).status_code == 302)
 
+# Cada quien cambia su contraseña; la que pone la Facultad se cambia al entrar
+nuevo = m.app.test_client()
+nuevo.post("/", data={"cif": "00000009", "clave": "otra-clave-2"})
+otra_compu = m.app.test_client()
+otra_compu.post("/", data={"cif": "00000009", "clave": "otra-clave-2"})
+caso("Con la contraseña que le puso la Facultad, solo puede ir a cambiarla",
+     nuevo.get("/menu").headers["Location"].endswith("/mi-clave") and nuevo.get("/mi-clave").status_code == 200)
+nuevo.post("/mi-clave", data={"actual": "equivocada", "nueva": "propia-clave-9", "nueva2": "propia-clave-9"})
+nuevo.post("/mi-clave", data={"actual": "otra-clave-2", "nueva": "corta", "nueva2": "corta"})
+nuevo.post("/mi-clave", data={"actual": "otra-clave-2", "nueva": "propia-clave-9", "nueva2": "otra-cosa-9"})
+caso("Para cambiarla pide la actual, 8 caracteres y la nueva repetida igual",
+     uno("SELECT debe_cambiar_clave FROM cuentas WHERE cif = '00000009'")["debe_cambiar_clave"])
+nuevo.post("/mi-clave", data={"actual": "otra-clave-2", "nueva": "propia-clave-9", "nueva2": "propia-clave-9"})
+caso("Al cambiarla sigue en el sistema y ya no se la vuelve a pedir", nuevo.get("/menu").status_code == 200
+     and m.app.test_client().post("/", data={"cif": "00000009", "clave": "propia-clave-9"}).status_code == 302)
+caso("Cambiar la contraseña cierra las sesiones abiertas en otras computadoras", otra_compu.get("/menu").status_code == 302)
+caso("Cualquiera puede cambiar la suya cuando quiera", "Contraseña actual" in texto(cliente("00000004").get("/mi-clave")))
+
+# Seguridad de la web: nadie más muestra el sistema en un marco, ni manda formularios desde otro sitio
+cabeceras = cliente("00000004").get("/menu").headers
+caso("Las páginas llevan los encabezados de seguridad (marco, CSP, tipo, referer)",
+     cabeceras["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in cabeceras["Content-Security-Policy"]
+     and "script-src 'self'" in cabeceras["Content-Security-Policy"] and cabeceras["X-Content-Type-Options"] == "nosniff"
+     and cabeceras["Referrer-Policy"] == "same-origin")
+caso("Un formulario enviado desde otro sitio se rechaza; desde el mismo sitio entra",
+     m.app.test_client().post("/", data={"cif": "00000004", "clave": "uam2026"},
+                              headers={"Origin": "https://otro-sitio.example"}).status_code == 403
+     and m.app.test_client().post("/", data={"cif": "00000004", "clave": "uam2026"},
+                                  headers={"Origin": "http://localhost"}).status_code == 302)
+sigue = cliente("00000004")
+caso("Salir solo se hace con el botón (POST): un enlace de otro sitio no cierra la sesión",
+     sigue.get("/salir").status_code == 405 and sigue.get("/menu").status_code == 200)
+desde_red = m.app.test_client()
+desde_red.environ_base["REMOTE_ADDR"] = "10.9.9.9"
+for i in range(m.FALLOS_POR_IP):  # cada intento con otro CIF: asi ninguna cuenta llega a bloquearse
+    desde_red.post("/", data={"cif": f"9{i:07d}", "clave": "no-es"})
+caso("Demasiadas contraseñas equivocadas desde una misma red la frenan, aunque sean de cuentas distintas",
+     "Demasiados intentos" in texto(desde_red.post("/", data={"cif": "00000002", "clave": "uam2026"}))
+     and m.app.test_client().post("/", data={"cif": "00000002", "clave": "uam2026"}).status_code == 302)
+
 # Registro con el código de una clase: el estudiante nuevo crea su propia cuenta
 anon = m.app.test_client()
 reg = f"/registro/{codigos[2]}"
@@ -916,7 +959,9 @@ try:
 except psycopg.errors.ExclusionViolation:
     encimado = False
 caso("Ni directo en la base se enciman dos turnos", not encimado)
-lunes = HOY + timedelta(days=8 - HOY.isoweekday())
+# El lunes de la semana siguiente a la próxima: el próximo lunes puede ser MANANA (si hoy es sábado) y ahí el
+# paciente ya tiene su cita de las 09:00
+lunes = HOY + timedelta(days=15 - HOY.isoweekday())
 martes = lunes + timedelta(days=1)
 with m.app.app_context():
     caso("Con turnos, una cita fuera de ellos no se puede agendar",
@@ -1206,6 +1251,10 @@ caso("La bitácora filtrada se descarga en CSV para Excel, con tildes y su encab
      hoja.mimetype == "text/csv" and hoja.data.startswith("﻿Fecha y hora,Usuario".encode())
      and "Rechazó la solicitud" in hoja.data.decode("utf-8-sig") and "Entró al sistema" not in hoja.data.decode("utf-8-sig")
      and "attachment" in hoja.headers["Content-Disposition"])
+base.execute("INSERT INTO bitacora (cif_registrado, accion) VALUES ('SISTEMA', '=HYPERLINK(\"https://x\";\"ver\")')")
+formula = admin.get("/bitacora.csv", query_string={"accion": "hyperlink"}).data.decode("utf-8-sig")
+caso("En el CSV una fórmula escrita por un usuario no se ejecuta en Excel (va con apóstrofo)",
+     "'=HYPERLINK" in formula and ",=HYPERLINK" not in formula)
 caso("La descarga queda en la bitácora y el estudiante no descarga",
      uno("SELECT 1 FROM bitacora WHERE accion = 'Descargó la bitácora (accion solicitud)'") is not None
      and gabriel.get("/bitacora.csv").status_code == 302)

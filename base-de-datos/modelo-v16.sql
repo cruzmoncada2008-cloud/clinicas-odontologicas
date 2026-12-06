@@ -79,3 +79,9 @@ CREATE OR REPLACE FUNCTION es_profesor_de(p_profesor int, p_estudiante int) RETU
                    LEFT JOIN subgrupos s ON s.id = i.subgrupo_id
                    WHERE i.estudiante_id = p_estudiante AND p_profesor IN (c.profesor_id, s.profesor_id))
 $$;
+
+-- Seguridad de las cuentas. debe_cambiar_clave: la contraseña se la puso la Facultad y la persona la cambia al
+-- entrar. sesion_version: sube cada vez que cambia la contraseña, y las sesiones abiertas con la version anterior
+-- dejan de valer (asi se cierran las demas sesiones de esa cuenta)
+ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS debe_cambiar_clave boolean NOT NULL DEFAULT false;
+ALTER TABLE cuentas ADD COLUMN IF NOT EXISTS sesion_version int NOT NULL DEFAULT 0;
