@@ -871,18 +871,36 @@ def ip_del_usuario():
     # En Fly la IP real llega en Fly-Client-IP; fuera de Fly ese encabezado lo podria inventar cualquiera
     return (request.headers.get("Fly-Client-IP") if "FLY_APP_NAME" in os.environ else None) or request.remote_addr or ""
 
+# Las IP publicas de la universidad (separadas por coma, por ejemplo 200.62.10.5/32,190.106.0.0/24). Lo que se hace
+# desde ahi se anota como hecho en el campus; por IP, la ciudad es solo aproximada y no distingue la UAM de una casa
+REDES_UAM = [ipaddress.ip_network(r.strip(), strict=False) for r in os.environ.get("REDES_UAM", "").split(",")
+             if r.strip()]
+EN_LA_UAM = "UAM — red del campus"
+
+def de_la_uam(ip):
+    try:
+        return any(ipaddress.ip_address(ip) in red for red in REDES_UAM)
+    except ValueError:  # vacia o rara
+        return False
+
 def lugar_de(ip):
-    """Ciudad, región y país aproximados de la IP (no la dirección exacta). Se busca una vez por sesión e IP."""
+    """«UAM — red del campus» si la conexion sale por la red de la universidad; si no, ciudad, región y país
+    aproximados de la IP (no la dirección exacta). Se busca una vez por sesión e IP."""
     guardado = session.get("lugar")
     if guardado and guardado[0] == ip:
         return guardado[1]
     try:
-        # Una IP de la red local no dice dónde está: se usa la conexión a internet de esa misma red
-        consulta = ip if ipaddress.ip_address(ip).is_global else ""
-        with urllib.request.urlopen(f"https://ipwho.is/{consulta}?fields=success,city,region,country", timeout=1) as r:
-            datos = json.load(r)
-        partes = [datos[c] for c in ("city", "region", "country") if datos.get("success") and datos.get(c)]
-        lugar = ", ".join(dict.fromkeys(partes))  # "Managua, Managua, Nicaragua" -> "Managua, Nicaragua"
+        if de_la_uam(ip):
+            lugar = EN_LA_UAM
+        else:
+            # Una IP de la red local no dice dónde está: se usa la conexión a internet de esa misma red
+            consulta = ip if ipaddress.ip_address(ip).is_global else ""
+            with urllib.request.urlopen(f"https://ipwho.is/{consulta}?fields=success,ip,city,region,country",
+                                        timeout=1) as r:
+                datos = json.load(r)
+            partes = [datos[c] for c in ("city", "region", "country") if datos.get("success") and datos.get(c)]
+            # Con el sistema corriendo dentro de la red de la UAM, la IP publica es la que trae la respuesta
+            lugar = EN_LA_UAM if de_la_uam(datos.get("ip", "")) else ", ".join(dict.fromkeys(partes))
     except (OSError, ValueError):  # sin respuesta del servicio o IP rara: la accion se anota igual
         lugar = ""
     session["lugar"] = [ip, lugar]

@@ -463,6 +463,16 @@ lugar = uno("SELECT lugar FROM bitacora ORDER BY id DESC LIMIT 1")["lugar"]
 caso("Desde la red local la bitacora pone la ubicacion de la conexion, no 'Red local', y no muestra la IP",
      lugar != "Red local" and "Red local" not in bitacora and "127.0.0.1" not in bitacora)
 print(f"         (ubicacion encontrada: {lugar or 'sin respuesta del servicio'})")
+m.REDES_UAM[:] = [m.ipaddress.ip_network("10.8.8.0/24")]  # como si 10.8.8.x fuera la red de la universidad
+en_campus = m.app.test_client()
+en_campus.environ_base["REMOTE_ADDR"] = "10.8.8.20"
+en_campus.post("/", data={"cif": "00000007", "clave": "uam2026"})
+caso("Lo que se hace desde la red de la UAM queda como 'UAM — red del campus', sin consultar la ciudad",
+     uno("SELECT lugar FROM bitacora WHERE accion = 'Entró al sistema' ORDER BY id DESC LIMIT 1")["lugar"] == m.EN_LA_UAM
+     and m.EN_LA_UAM in texto(en_campus.get("/bitacora")))
+with m.app.test_request_context():
+    caso("Una IP fuera de esas redes no es de la UAM", not m.de_la_uam("10.9.9.9") and not m.de_la_uam(""))
+m.REDES_UAM.clear()
 caso("La bitácora guarda la cuenta y también el CIF tal como era",
      uno("SELECT cuenta_id, cif_registrado FROM bitacora WHERE accion LIKE 'Solucionó la falla%%'")
      == {"cuenta_id": ADMIN, "cif_registrado": "00000007"})
