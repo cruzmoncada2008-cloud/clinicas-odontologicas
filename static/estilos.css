@@ -141,12 +141,13 @@ a.diente:hover .contorno { stroke: var(--azul); }
 .contorno { fill: #fff; stroke: #5a6068; stroke-width: 1.2; stroke-linejoin: round; }
 .contorno.ausente { opacity: .35; stroke-dasharray: 3 2; }
 .cara { fill: #fff; stroke: #5a6068; stroke-width: .9; }
-.cara.caries { fill: #e53935; }
-.cara.obturado { fill: #1e63c4; }
 .cara.sellante { fill: url(#rayado-sellante); }
-.relleno-caries { fill: #e53935; opacity: .85; }
-.relleno-obturado { fill: #1e63c4; opacity: .85; }
-.corona { fill: none; stroke: #1e63c4; stroke-width: 3.5; }
+/* simbolismo de la Facultad: caries óvalo rojo sin relleno, obturación óvalo azul relleno, corona círculo rayado */
+.ovalo-caries { fill: none; stroke: #d32f2f; stroke-width: 1.6; }
+.ovalo-obturado { fill: #1e63c4; stroke: #1e63c4; stroke-width: 1; }
+.corona-rayada { stroke-width: 1.6; }
+.corona-rayada.roja { fill: url(#rayado-rojo); stroke: #d32f2f; }
+.corona-rayada.azul { fill: url(#rayado-azul); stroke: #1e63c4; }
 .conducto { fill: none; stroke: #1e63c4; stroke-width: 2.5; stroke-linecap: round; }
 .tornillo { fill: #cfd8dc; stroke: #1e63c4; stroke-width: 1.3; }
 .marca { fill: none; stroke-width: 3; stroke-linecap: round; }
@@ -379,7 +380,6 @@ details.decidir form { display: grid; gap: 4px; margin-top: 6px; width: 190px; }
 .firmas-dos > * { flex: 1; }
 
 /* odontograma UAM-F0-001: rojo lo que es necesidad y azul lo ya efectuado; abreviaturas sobre cada diente */
-.corona.necesidad { stroke: #d32f2f; }
 .diente .abrev { display: block; min-height: 1.2em; font-size: 10px; line-height: 1.2; color: var(--azul); text-align: center; }
 .cpo { text-align: center; margin: 10px 0 4px; }
 .simbolismo .leyenda { justify-content: flex-start; }
