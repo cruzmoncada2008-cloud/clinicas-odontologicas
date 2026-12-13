@@ -18,6 +18,10 @@ addEventListener("pageshow", e => {
 document.addEventListener("change", e => {
   if (e.target.matches("select[data-enviar]")) e.target.form.submit();
 });
+// Un botón con data-imprimir abre la ventana de impresión (los formatos de la Facultad se imprimen)
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-imprimir]")) print();
+});
 // En el celular cada fila de una tabla se ve como una tarjeta: cada celda lleva el nombre de su columna
 for (const t of document.querySelectorAll("table:has(thead)")) {
   const titulos = [...t.querySelectorAll("thead th")].map(th => th.textContent.trim());

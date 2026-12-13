@@ -1,0 +1,76 @@
+{% extends "plantilla-base.html" %}
+{% block titulo %}Evaluación académica de {{ alumno.nombre }} - Clínicas Odontológicas{% endblock %}
+{% block contenido %}
+  <p class="sin-imprimir">
+    {% if es_rol != "estudiante" %}<a href="{{ url_for('clase', kid=k.id) }}">&larr; {{ k.nombre }}</a> ·{% endif %}
+    <button type="button" class="btn chico" data-imprimir>Imprimir</button></p>
+
+  <div class="hoja hoja-control">
+    <p class="centrado"><b>Bitácora de evaluación académica</b><br><i>Registro de cumplimiento de cortes evaluativos</i></p>
+    <div class="encabezado-formato">
+      <span><b>Estudiante / Asignatura:</b> {{ alumno.nombre }} / {{ k.nombre }}</span>
+      <span><b>Periodo lectivo:</b> {{ k.periodo }}</span>
+      <span><b>Docente / Profesor:</b> {{ i.profesor_subgrupo or k.profesor }}</span>
+      <span><b>Grupo / Sección:</b> {{ i.subgrupo or k.nombre }}</span>
+    </div>
+
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Corte evaluativo</th><th>Requisito / Entregable</th><th>Fecha de cumplimiento</th>
+          <th class="num">Nota del corte</th><th>Firma del docente</th>{% if editable %}<th class="sin-imprimir"></th>{% endif %}</tr></thead>
+        <tbody>
+          {% for n, nombre in nombres_cortes.items() %}
+          {% set c = cortes.get(n) %}
+          <tr>
+            <th>{{ nombre }}</th>
+            {% if editable and not (c and c.firmado_por_id) %}
+            <td colspan="3">
+              <form method="post" class="en-linea" id="corte-{{ n }}">
+                <input type="hidden" name="accion" value="corte"><input type="hidden" name="corte" value="{{ n }}">
+                <input name="requisito" value="{{ c.requisito if c else '' }}" placeholder="Requisito o entregable"
+                       aria-label="Requisito del {{ nombre|lower }}" maxlength="{{ observaciones_maximo }}">
+                <input type="date" name="cumplido_en" value="{{ c.cumplido_en.isoformat() if c and c.cumplido_en else '' }}"
+                       aria-label="Fecha de cumplimiento del {{ nombre|lower }}">
+                <input type="number" name="nota" min="0" max="100" step="0.01" value="{{ c.nota if c and c.nota is not none else '' }}"
+                       aria-label="Nota del {{ nombre|lower }}" style="width: 6em">
+                <button class="btn chico">Guardar</button>
+              </form>
+            </td>
+            {% else %}
+            <td>{{ c.requisito if c and c.requisito else '' }}</td>
+            <td class="fecha">{{ c.cumplido_en.strftime('%d/%m/%Y') if c and c.cumplido_en else '' }}</td>
+            <td class="num">{{ c.nota if c and c.nota is not none else '' }}</td>
+            {% endif %}
+            <td>{% if c and c.firmado_por_id %}<span class="verde">{{ nombre_de(c.firmado_por_id) }}</span>
+                <div class="tenue">{{ c.firmado_en.astimezone(MANAGUA).strftime('%d/%m/%Y') }}</div>
+                {% else %}<span class="amarillo sin-imprimir">Sin firmar</span>{% endif %}</td>
+            {% if editable %}
+            <td class="acciones sin-imprimir">
+              {% if c and not c.firmado_por_id %}
+              <form method="post" class="en-linea"><input type="hidden" name="corte" value="{{ n }}">
+                <button class="btn chico" name="accion" value="firmar">Firmar</button></form>
+              {% elif c and c.firmado_por_id == yo %}
+              <form method="post" class="en-linea"><input type="hidden" name="corte" value="{{ n }}">
+                <button class="btn chico" name="accion" value="quitar_firma">Quitar firma</button></form>
+              {% endif %}
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <p><b>Observaciones / Anotaciones adicionales:</b></p>
+    {% if editable %}
+    <form method="post" class="sin-imprimir">
+      <input type="hidden" name="accion" value="observaciones">
+      <textarea name="observaciones" rows="3" maxlength="{{ observaciones_maximo }}" aria-label="Observaciones">{{ i.observaciones }}</textarea>
+      <div class="acciones"><button class="btn chico">Guardar observaciones</button></div>
+    </form>
+    <p class="solo-imprimir">{{ i.observaciones }}</p>
+    {% else %}
+    <p>{{ i.observaciones or "—" }}</p>
+    {% endif %}
+  </div>
+{% endblock %}

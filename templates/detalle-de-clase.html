@@ -5,7 +5,20 @@
   <div class="sin-imprimir">
     <h2>{{ k.nombre }} <span class="tenue">({{ k.periodo }})</span></h2>
     <p>Profesor titular: {{ k.profesor }} · {{ k.estudiantes }} {{ "estudiante" if k.estudiantes == 1 else "estudiantes" }}
-       · {{ subgrupos|length }} {{ "subgrupo" if subgrupos|length == 1 else "subgrupos" }}</p>
+       · {{ subgrupos|length }} {{ "subgrupo" if subgrupos|length == 1 else "subgrupos" }}
+       · Área clínica: {{ k.area or "todas" }}</p>
+    {% if es_rol == "facultad" %}
+    <form method="post" class="en-linea">
+      <input type="hidden" name="accion" value="area">
+      <label for="area">Área clínica (asignatura)</label>
+      <select id="area" name="area">
+        <option value="">Todas</option>
+        {% for a in areas %}<option{{ ' selected' if a == k.area }}>{{ a }}</option>{% endfor %}
+      </select>
+      <button class="btn chico">Guardar</button>
+    </form>
+    <p class="tenue">En el formato de requisitos de este grupo entran los tratamientos de esa área del tarifario.</p>
+    {% endif %}
 
     <h2>Subgrupos</h2>
     <p class="tenue">En las clínicas el grupo se divide en subgrupos de 7 u 8 estudiantes, cada uno a cargo de un profesor.
@@ -42,27 +55,32 @@
     {% endif %}
 
     <h2>Estudiantes</h2>
-    {% set repartir = es_rol == "facultad" and subgrupos %}
+    {% set repartir = es_rol == "facultad" %}
     {% if repartir %}<form method="post"><input type="hidden" name="accion" value="repartir">{% endif %}
     <div class="tabla">
       <table>
-        <thead><tr><th>CIF</th><th>Nombre</th><th>Correo</th><th>Año</th><th>Estado</th><th>Subgrupo</th></tr></thead>
+        <thead><tr><th>CIF</th><th>Nombre</th><th>Correo</th><th>Año</th><th>Estado</th><th>Subgrupo</th><th>Unidad dental</th><th></th></tr></thead>
         <tbody>
           {% for e in estudiantes %}
           <tr><td>{% if es_rol == "facultad" %}<a href="{{ url_for('cuenta', cif=e.cif) }}">{{ e.cif }}</a>{% else %}{{ e.cif }}{% endif %}</td>
             <td>{{ e.nombre }}</td><td>{{ e.correo }}</td><td>{{ e.anio }}.º</td>
             <td class="{{ 'verde' if e.activa else 'tenue' }}">{{ "Activa" if e.activa else "Desactivada" }}</td>
-            <td>{% if repartir %}<select name="sub_{{ e.id }}" aria-label="Subgrupo de {{ e.nombre }}">
+            <td>{% if repartir and subgrupos %}<select name="sub_{{ e.id }}" aria-label="Subgrupo de {{ e.nombre }}">
                 <option value="">Sin subgrupo</option>
                 {% for s in subgrupos %}<option value="{{ s.id }}"{{ ' selected' if e.subgrupo_id == s.id }}>{{ s.nombre }} ({{ s.profesor }})</option>{% endfor %}
-              </select>{% else %}{% for s in subgrupos if s.id == e.subgrupo_id %}{{ s.nombre }}{% else %}<span class="tenue">—</span>{% endfor %}{% endif %}</td></tr>
+              </select>{% else %}{% for s in subgrupos if s.id == e.subgrupo_id %}{{ s.nombre }}{% else %}<span class="tenue">—</span>{% endfor %}{% endif %}</td>
+            <td>{% if repartir %}<select name="sala_{{ e.id }}" aria-label="Unidad dental de {{ e.nombre }}">
+                <option value="">Sin asignar</option>
+                {% for s in salas %}<option value="{{ s.id }}"{{ ' selected' if e.sala_id == s.id }}>{{ s.nombre }}</option>{% endfor %}
+              </select>{% else %}{% for s in salas if s.id == e.sala_id %}{{ s.nombre }}{% else %}<span class="tenue">—</span>{% endfor %}{% endif %}</td>
+            <td class="acciones"><a class="btn chico" href="{{ url_for('evaluacion', kid=k.id, eid=e.id) }}">Evaluación</a></td></tr>
           {% else %}
-          <tr><td class="vacio" colspan="6"><b>Todavía no entra nadie</b>Aparecen aquí cuando escanean un código de este grupo.</td></tr>
+          <tr><td class="vacio" colspan="8"><b>Todavía no entra nadie</b>Aparecen aquí cuando escanean un código de este grupo.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% if repartir %}{% if estudiantes %}<div class="acciones"><button class="btn">Guardar los subgrupos</button></div>{% endif %}</form>{% endif %}
+    {% if repartir %}{% if estudiantes %}<div class="acciones"><button class="btn">Guardar subgrupos y unidades</button></div>{% endif %}</form>{% endif %}
 
     {% if es_suya %}
     <form method="post">

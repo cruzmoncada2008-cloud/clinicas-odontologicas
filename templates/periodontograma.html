@@ -13,12 +13,18 @@
 {% macro filas(a, lado, nombre_lado, filas_en_orden) %}
   {% for fila in filas_en_orden %}
   <tr class="fila-{{ fila }}">
-    <th>{{ {"mov": "Movilidad", "fur": "Furca", "b": "Sangrado", "p": "Placa", "m": "Margen", "s": "Sondaje"}[fila] }}</th>
+    <th>{{ {"mov": "Movilidad", "fur": "Furca", "imp": "Impactación ↓", "con": "Contacto abierto //", "b": "Sangrado",
+            "p": "Placa", "m": "Margen", "s": "Sondaje"}[fila] }}</th>
     {% for t in a.dientes %}{% set par = " par" if loop.index is even else "" %}
       {% if t.ausente %}
       <td colspan="3" class="sin-diente{{ par }}">{{ "Ausente" if fila == "s" else "" }}</td>
       {% elif fila in ("mov", "fur") %}
       <td colspan="3" class="{{ par }}">{% if fila == "mov" or t.furca %}{{ numero(fila ~ t.d, 0, 3, ("Movilidad del " if fila == "mov" else "Furca del ") ~ t.d) }}{% endif %}</td>
+      {% elif fila in ("imp", "con") %}
+      {% set simbolo = "↓" if fila == "imp" else "//" %}
+      <td colspan="3" class="{{ par }}">{% if editable %}<input type="checkbox" name="{{ fila ~ t.d }}" value="1"
+        aria-label="{{ ('Impactación de alimentos en el ' if fila == 'imp' else 'Contacto abierto en el ') ~ t.d }}"{{ ' checked' if v.get(fila ~ t.d) }}>
+        {%- elif v.get(fila ~ t.d) %}<b class="simbolo-perio">{{ simbolo }}</b>{% endif %}</td>
       {% else %}
         {% for i in t[lado] %}
         {% set sitio = ["distal", "centro", "mesial"][i % 3] ~ " " ~ nombre_lado ~ " del " ~ t.d %}
@@ -51,11 +57,19 @@
   </tr>
 {% endmacro %}
 {% block contenido %}
-  <p><a href="{{ url_for('expediente', pid=p.id) }}">&larr; Volver al expediente</a> ·
+  <p class="sin-imprimir"><a href="{{ url_for('expediente', pid=p.id) }}">&larr; Volver al expediente</a> ·
      <a href="{{ url_for('odontograma', pid=p.id) }}">Odontograma</a></p>
   <h2>Periodontograma de {{ p.nombre }}</h2>
+  <div class="sin-imprimir en-linea">
+    {% for n, nombre in examenes.items() %}
+    <a class="btn chico{{ ' activa' if n == examen }}" href="{{ url_for('periodontograma', pid=p.id, examen=n) }}">{{ nombre }}
+      {%- set f = p['perio_fecha_%d'|format(n)] %}{{ ' (' ~ f.strftime('%d/%m/%Y') ~ ')' if f }}</a>
+    {% endfor %}
+    <a class="btn chico" href="#hoja2">Examen periodontal (hoja 2)</a>
+    <button type="button" class="btn chico" data-imprimir>Imprimir</button>
+  </div>
   {% set del_paciente = fotos|rejectattr('tipo', 'equalto', 'radiografia')|list %}
-  <ol class="pasos">
+  <ol class="pasos sin-imprimir">
     <li class="{{ 'hecho' if del_paciente }}">Fotos del paciente: {{ del_paciente|length }} {{ "foto" if del_paciente|length == 1 else "fotos" }}
       (intraoral o extraoral). Para pedir la revisión hace falta al menos una.
       {% if editable %}
@@ -83,7 +97,7 @@
     <button class="btn">Pedir la revisión del profesor</button>
   </form>
   {% elif es_rol == "profesor" and p.perio_revision == 'pedida' and not p.finalizado_en %}
-  <form method="post">
+  <form method="post" class="sin-imprimir">
     <fieldset>
       <legend>Revisión del periodontograma</legend>
       <div class="campo"><span>Observación</span>
@@ -96,6 +110,7 @@
   </form>
   {% endif %}
 
+  <h2>{{ examenes[examen] }}{{ ' del ' ~ fecha.strftime('%d/%m/%Y') if fecha }}</h2>
   {% if indices %}
   <div class="indices">
     <div class="{{ 'malo' if indices.sangrado > 10 }}"><b>{{ indices.sangrado }} %</b>Sangrado al sondaje</div>
@@ -107,20 +122,26 @@
     <div><b>{{ indices.sitios }}</b>Sitios sondeados</div>
   </div>
   {% else %}
-  <p class="tenue">Todavía no se ha sondeado ningún sitio.</p>
+  <p class="tenue">Todavía no se ha sondeado ningún sitio en este examen.</p>
+  {% endif %}
+  {% if otro %}
+  <p class="tenue">{{ examenes[3 - examen] }}: sangrado {{ otro.sangrado }} % · placa {{ otro.placa }} % · sondaje promedio
+    {{ otro.sondaje }} mm · NIC promedio {{ otro.nic }} mm · {{ otro.bolsas4 }} sitios de 4 mm o más.</p>
   {% endif %}
 
   {{ dib.formas() }}
   <form method="post">
+    <div class="campo sin-imprimir"><span>Fecha del examen</span>
+      <input type="date" name="fecha" value="{{ v.get('fecha') or (fecha.isoformat() if fecha else '') }}"{{ ' disabled' if not editable }}></div>
     {% for a in arcadas %}
     <h2>{{ a.nombre }}</h2>
     <div class="tabla perio">
       <table>
         <colgroup><col class="etiqueta"><col span="48" class="sitio"></colgroup>
-        <thead><tr><th></th>{% for t in a.dientes %}<th colspan="3" class="{{ 'par' if loop.index is even }}">{{ t.d }}</th>{% endfor %}</tr></thead>
+        <thead><tr><th></th>{% for t in a.dientes %}<th colspan="3" class="{{ 'par' if loop.index is even }}">{{ t.d }}<small class="universal" title="Número Universal">{{ t.u }}</small></th>{% endfor %}</tr></thead>
         <tbody>
           {% if loop.first %}
-          {{ filas(a, "v", "vestibular", ("mov", "fur", "b", "p", "m", "s")) }}
+          {{ filas(a, "v", "vestibular", ("mov", "fur", "imp", "con", "b", "p", "m", "s")) }}
           {{ grafico(a.vestibular, "Vestibular") }}
           {{ grafico(a.lingual, a.interna) }}
           {{ filas(a, "l", a.interna|lower, ("s", "m", "b", "p")) }}
@@ -128,7 +149,7 @@
           {{ filas(a, "l", a.interna|lower, ("p", "b", "m", "s")) }}
           {{ grafico(a.lingual, a.interna) }}
           {{ grafico(a.vestibular, "Vestibular") }}
-          {{ filas(a, "v", "vestibular", ("s", "m", "p", "b", "fur", "mov")) }}
+          {{ filas(a, "v", "vestibular", ("s", "m", "p", "b", "con", "imp", "fur", "mov")) }}
           {% endif %}
         </tbody>
       </table>
@@ -136,9 +157,35 @@
     {% endfor %}
     <p class="tenue">Sondaje y margen en milímetros. El margen se mide de la unión amelocementaria a la encía:
        negativo si hay recesión. El nivel de inserción (NIC) es sondaje menos margen. Movilidad de 0 a 3; furca de
-       0 a 3. Los dientes ausentes se marcan en el odontograma. Sondajes de 4 mm o más salen en rojo.</p>
+       0 a 3 (tipo I ^, II Δ, III). Impactación de alimentos ↓ y contacto abierto //. Los dientes ausentes se marcan en
+       el odontograma. Sondajes de 4 mm o más salen en rojo. Bajo cada número FDI va, pequeño, el número Universal del
+       formato en papel (1 a 32).</p>
     {% if editable %}
-    <div class="acciones"><button class="btn">Guardar el periodontograma</button></div>
+    <div class="acciones"><button class="btn">Guardar el {{ examenes[examen]|lower }}</button></div>
     {% endif %}
+  </form>
+
+  <h2 id="hoja2">Examen periodontal</h2>
+  <form method="post" class="hoja2">
+    <input type="hidden" name="accion" value="hoja2">
+    {% for clave in ("local", "sistemico") %}
+    <div class="campo arriba"><span>{{ textos_perio[clave] }}</span>
+      <textarea name="{{ clave }}" rows="2"{{ ' disabled' if not editable }}>{{ hoja2.get(clave, '') }}</textarea></div>
+    {% endfor %}
+    <div class="grupos-perio">
+      {% for clave, (nombre, opciones) in examen_perio.items() %}
+      <fieldset>
+        <legend>{{ nombre }}</legend>
+        {% for o in opciones %}
+        <label><input type="checkbox" name="{{ clave }}" value="{{ o }}"{{ ' checked' if o in hoja2.get(clave, []) }}{{ ' disabled' if not editable }}> {{ o }}</label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+    {% for clave in ("otros", "diagnostico", "pronostico") %}
+    <div class="campo arriba"><span>{{ textos_perio[clave] }}</span>
+      <textarea name="{{ clave }}" rows="2"{{ ' disabled' if not editable }}>{{ hoja2.get(clave, '') }}</textarea></div>
+    {% endfor %}
+    {% if editable %}<div class="acciones"><button class="btn">Guardar el examen periodontal</button></div>{% endif %}
   </form>
 {% endblock %}

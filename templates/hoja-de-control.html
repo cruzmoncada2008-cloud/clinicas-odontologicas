@@ -1,109 +1,82 @@
 {% extends "plantilla-base.html" %}
-{% block titulo %}Hoja de control - Clínicas Odontológicas{% endblock %}
+{% block titulo %}Requisitos - Clínicas Odontológicas{% endblock %}
 {% block contenido %}
-  {% if es_rol == "estudiante" %}
-  <form method="post" enctype="multipart/form-data" class="sin-imprimir">
-    <input type="hidden" name="accion" value="subir">
-    <fieldset>
-      <legend>Subir recibo de pago</legend>
-      {% if ordenes %}
-      <div class="campo"><span>Paciente y orden de cobro: *</span>
-        <select name="orden" required>
-          <option value="">Seleccione…</option>
-          {% for grupo in ordenes|groupby("paciente") %}
-          <optgroup label="{{ grupo.grouper }}">
-            {% for o in grupo.list %}<option value="{{ o.id }}">Orden Nº {{ o.id }} · falta {{ o.saldo|cordobas }}</option>{% endfor %}
-          </optgroup>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="campo"><span>Nº de recibo: *</span>
-        <input name="numero" maxlength="{{ recibo_maximo }}" required autocomplete="off"></div>
-      <div class="campo"><span>Monto pagado (C$): *</span>
-        <input type="number" name="monto" min="0.01" step="0.01" required></div>
-      <div class="campo"><span>Forma de pago</span><select name="metodo">{% for v, t in metodos.items() %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
-      <div class="campo"><span>Referencia</span><input name="referencia" placeholder="Nº de transferencia o voucher (si no es efectivo)"></div>
-      <div class="campo"><span>Foto del recibo: *</span>
-        <input type="file" name="foto" accept="image/*" required aria-label="Foto del recibo"></div>
-      <p class="tenue">Tómele foto al recibo con el celular: así el número se lee bien y el profesor lo firma aquí,
-         sin copiar los números a mano.</p>
-      <div class="acciones"><button class="btn">Agregar a la hoja</button></div>
-      {% else %}
-      <p class="tenue">Ninguno de sus pacientes tiene una orden de cobro por pagar. La orden la genera su profesor o la
-         Facultad desde Tratamientos y cobros; cuando el paciente pague, suba aquí el recibo.</p>
-      {% endif %}
-    </fieldset>
-  </form>
-  {% else %}
   <form method="get" class="sin-imprimir en-linea">
+    {% if es_rol != "estudiante" %}
     <label for="estudiante">Estudiante</label>
     <select id="estudiante" name="estudiante" data-enviar>
       <option value="">Todos</option>
       {% for c, n in estudiantes %}<option value="{{ c }}" {{ 'selected' if c == elegido }}>{{ n }}</option>{% endfor %}
     </select>
+    {% endif %}
+    {% if grupos|length > 1 %}
+    <label for="grupo">Asignatura</label>
+    <select id="grupo" name="grupo" data-enviar>
+      {% for k in grupos %}<option value="{{ k.id }}" {{ 'selected' if grupo and k.id == grupo.id }}>{{ k.nombre }} ({{ k.periodo }})</option>{% endfor %}
+    </select>
+    {% endif %}
     <noscript><button class="btn chico">Ver</button></noscript>
+    <button type="button" class="btn chico" data-imprimir>Imprimir</button>
+    {% if elegido and grupo %}<a class="btn chico" href="{{ url_for('evaluacion', kid=grupo.id, eid=elegido) }}">Evaluación académica</a>{% endif %}
   </form>
-  {% endif %}
 
   <div class="hoja hoja-control">
-    <div class="hoja-encabezado">
-      <img src="{{ url_for('static', filename='logo-uam.png') }}" alt="Universidad Americana (UAM)">
-      <div><b>Hoja de control de expediente y recibos de pago de tratamiento</b><br>
-        Clínicas Odontológicas · Facultad de Odontología UAM<br>
-        {% if elegido %}Estudiante: {{ nombre_de(elegido) }}{% else %}Todos los estudiantes{% endif %}
-        · {{ hoy|dmy }}</div>
+    <p class="centrado"><b>Universidad Americana (UAM)</b><br><b>Formato de entrega y control de requisitos</b></p>
+    {% if elegido %}
+    <div class="encabezado-formato">
+      <span><b>Nombre del alumno:</b> {{ alumno.nombre }}</span>
+      <span><b>CIF:</b> {{ alumno.cif }}</span>
+      <span><b>Turnos:</b> {% for t in turnos %}{{ dias[t.dia] }} {{ t.desde.strftime('%H:%M') }}-{{ t.hasta.strftime('%H:%M') }}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</span>
+      <span><b>No. unidad dental:</b> {{ grupo.unidad if grupo and grupo.unidad else '—' }}</span>
+      <span><b>Asignatura clínica:</b> {{ grupo.nombre if grupo else '—' }}</span>
+      <span><b>Docente responsable:</b> {{ (grupo.profesor_subgrupo or grupo.profesor) if grupo else '—' }}</span>
     </div>
+    {% else %}
+    <p class="centrado">Todos los estudiantes · {{ hoy|dmy }}</p>
+    {% endif %}
 
     <div class="tabla">
       <table>
         <thead><tr>
-          <th class="num">Nº de paciente</th><th>Nº de expediente</th><th>Nº de recibo</th>
-          <th>Tratamiento facturado</th><th>Fecha de pago</th><th class="num">Monto</th><th>Firma del docente</th>
           {% if not elegido %}<th>Estudiante</th>{% endif %}
-          <th class="sin-imprimir"></th>
+          <th>Nombre del paciente</th><th>Nº expediente</th><th>Nº de recibo</th><th>Tratamiento</th><th>Fecha</th>
+          <th>Firma del docente</th><th class="sin-imprimir"></th>
         </tr></thead>
         <tbody>
-          {% for r in recibos %}
+          {% for f in filas %}
           <tr>
-            <td class="num">{{ r.pid }}</td>
-            <td>{{ r.expediente }}</td>
-            <td><b>{{ r.numero }}</b></td>
-            <td>{{ r.tratamiento or '—' }}<div class="tenue">{{ r.paciente }} · orden Nº {{ r.orden_id }}</div></td>
-            <td class="fecha">{{ r.fecha|dmy }}</td>
-            <td class="num">{{ r.monto|cordobas }}</td>
-            <td>{% if r.firmado_por_id %}<span class="verde">{{ nombre_de(r.firmado_por_id) }}</span>
+            {% if not elegido %}<td>{{ nombre_de(f.estudiante_id) }}</td>{% endif %}
+            <td>{{ f.paciente }}</td>
+            <td>{{ f.expediente }}</td>
+            <td><a href="{{ url_for('comprobante', tid=f.id) }}">{{ f.id|documento }}</a></td>
+            <td>{{ f.tratamiento }}</td>
+            <td class="fecha">{{ f.fecha|dmy }}</td>
+            <td>{% if f.verificado_por_id %}<span class="verde">{{ nombre_de(f.verificado_por_id) }}</span>
                 {% else %}<span class="amarillo sin-imprimir">Pendiente</span>{% endif %}</td>
-            {% if not elegido %}<td>{{ nombre_de(r.estudiante_id) }}</td>{% endif %}
             <td class="acciones sin-imprimir">
-              {% if r.url %}<a class="btn chico" href="{{ url_for('recibo_foto', rid=r.id) }}" target="_blank">Ver foto</a>
-              {% elif es_rol == "estudiante" %}
-              <form method="post" enctype="multipart/form-data" class="en-linea"><input type="hidden" name="accion" value="foto">
-                <input type="hidden" name="id" value="{{ r.id }}">
-                <input type="file" name="foto" accept="image/*" required aria-label="Foto del recibo {{ r.numero }}">
-                <button class="btn chico">Subir foto</button></form>
-              {% else %}<span class="tenue">Sin foto</span>{% endif %}
-              {% if es_rol == "profesor" and not r.firmado_por_id %}
-              <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ r.id }}">
+              {% if es_rol == "profesor" and not f.verificado_por_id %}
+              <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ f.id }}">
                 <button class="btn chico" name="accion" value="firmar">Firmar</button></form>
-              {% elif es_rol == "profesor" and r.firmado_por_id == yo %}
-              <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ r.id }}">
+              {% elif es_rol == "profesor" and f.verificado_por_id == yo %}
+              <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ f.id }}">
                 <button class="btn chico" name="accion" value="quitar_firma">Quitar firma</button></form>
-              {% elif es_rol == "estudiante" and not r.firmado_por_id %}
-              <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ r.id }}">
-                <button class="btn chico peligro" name="accion" value="quitar">Anular</button></form>
               {% endif %}
             </td>
           </tr>
           {% else %}
-          <tr><td class="vacio" colspan="9"><b>Todavía no hay recibos</b>{{ "Suba el primero con el formulario de arriba." if es_rol == "estudiante" else "Aparecen aquí cuando se registran los pagos de las órdenes de cobro." }}</td></tr>
+          <tr><td class="vacio" colspan="8"><b>Todavía no hay requisitos</b>Aparecen aquí los tratamientos realizados
+            {{- " en el área de esta asignatura" if grupo and grupo.area }}.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% if recibos %}
-    {% set firmados = recibos|selectattr('firmado_por_id')|list|length %}
-    <p class="tenue">{{ recibos|length }} recibo{{ 's' if recibos|length != 1 }} ·
+    {% if filas %}
+    {% set firmados = filas|selectattr('verificado_por_id')|list|length %}
+    <p class="tenue">{{ filas|length }} requisito{{ 's' if filas|length != 1 }} ·
       {{ firmados }} firmado{{ 's' if firmados != 1 }} por el docente.</p>
+    {% endif %}
+    {% if elegido %}
+    <div class="firmas"><div class="firma vacia"></div><div class="linea-firma">Firma del alumno</div></div>
     {% endif %}
   </div>
 {% endblock %}

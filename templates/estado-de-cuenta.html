@@ -1,0 +1,90 @@
+{% extends "plantilla-base.html" %}
+{% block titulo %}Estado de cuenta - Clínicas Odontológicas{% endblock %}
+{% block contenido %}
+  <form method="get" class="sin-imprimir en-linea">
+    {% if es_rol != "estudiante" %}
+    <label for="estudiante">Estudiante</label>
+    <select id="estudiante" name="estudiante">
+      <option value="">Seleccione…</option>
+      {% for c, n in estudiantes %}<option value="{{ c }}" {{ 'selected' if c == elegido }}>{{ n }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <label for="desde">Desde</label><input type="date" id="desde" name="desde" value="{{ desde or '' }}">
+    <label for="hasta">Hasta</label><input type="date" id="hasta" name="hasta" value="{{ hasta or '' }}">
+    <button class="btn chico">Ver</button>
+    {% if elegido %}<button type="button" class="btn chico" data-imprimir>Imprimir</button>{% endif %}
+  </form>
+
+  {% if not elegido %}
+  <p class="tenue">Elija el estudiante para ver su estado de cuenta.</p>
+  {% else %}
+  <div class="hoja hoja-control">
+    <div class="hoja-encabezado">
+      <img src="{{ url_for('static', filename='logo-uam.png') }}" alt="Universidad Americana (UAM)">
+      <div><b>Estado de cuenta de clínicas</b><br>
+        Universidad Americana · Departamento de Cartera y Cobro<br>
+        {% if desde or hasta %}Desde: {{ desde|dmy if desde else 'el inicio' }} · Hasta: {{ hasta|dmy if hasta else hoy|dmy }}<br>{% endif %}
+        Fecha de impresión: {{ hoy|dmy }}</div>
+    </div>
+    <p><b>CIF:</b> {{ estudiante.cif }} · <b>Nombre:</b> {{ estudiante.nombre }} · <b>Facultad:</b> Odontología ·
+       <b>Moneda:</b> Córdobas</p>
+
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Fecha</th><th>Tipo doc.</th><th>No. doc.</th><th>Descripción</th>
+          <th class="num">Débitos</th><th class="num">Créditos</th><th class="num">Saldo</th>
+          {% if es_rol != "profesor" %}<th class="sin-imprimir"></th>{% endif %}</tr></thead>
+        <tbody>
+          <tr><td></td><td></td><td></td><td><b>Saldo de inicio</b></td><td class="num">{{ 0|cordobas }}</td>
+            <td class="num">{{ 0|cordobas }}</td><td class="num"><b>{{ inicio|cordobas }}</b></td>
+            {% if es_rol != "profesor" %}<td class="sin-imprimir"></td>{% endif %}</tr>
+          {% for m in movimientos %}
+          <tr>
+            <td class="fecha">{{ m.dia|dmy }}</td>
+            <td>{{ m.tipo }}</td>
+            <td>{% if m.tratamiento_id %}<a href="{{ url_for('comprobante', tid=m.tratamiento_id) }}">{{ m.documento }}</a>{% else %}{{ m.documento }}{% endif %}</td>
+            <td>{{ m.descripcion }}</td>
+            <td class="num">{{ m.debito|cordobas }}</td>
+            <td class="num">{{ m.credito|cordobas }}</td>
+            <td class="num {{ 'verde' if m.saldo < 0 }}">{{ m.saldo|cordobas }}</td>
+            {% if es_rol != "profesor" %}
+            <td class="acciones sin-imprimir">
+              {% if m.abono_id in fotos %}<a class="btn chico" href="{{ url_for('abono_foto', aid=m.abono_id) }}" target="_blank">Ver recibo</a>{% endif %}
+              {% if es_rol == "facultad" and m.abono_id %}
+              <form method="post" class="en-linea"><input type="hidden" name="accion" value="anular">
+                <input type="hidden" name="id" value="{{ m.abono_id }}">
+                <button class="btn chico peligro">Anular</button></form>
+              {% endif %}
+            </td>
+            {% endif %}
+          </tr>
+          {% else %}
+          <tr><td class="vacio" colspan="8"><b>Sin movimientos</b>Aquí aparecen las prácticas realizadas, el material
+            entregado y los pagos en caja.</td></tr>
+          {% endfor %}
+          <tr><th colspan="4" class="num">Totales:</th><td class="num"><b>{{ debitos|cordobas }}</b></td>
+            <td class="num"><b>{{ creditos|cordobas }}</b></td><td class="num"><b>{{ saldo|cordobas }}</b></td>
+            {% if es_rol != "profesor" %}<td class="sin-imprimir"></td>{% endif %}</tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tenue">{{ "Saldo a favor del estudiante." if saldo < 0 else "" }}
+      Leyendas: ROC: Recibo oficial de caja · N/D: Nota de débito.</p>
+  </div>
+
+  {% if es_rol == "facultad" %}
+  <form method="post" enctype="multipart/form-data" class="sin-imprimir">
+    <input type="hidden" name="accion" value="pago">
+    <fieldset>
+      <legend>Registrar un pago en caja (ROC)</legend>
+      <div class="campo"><span>Nº de recibo: *</span><input name="numero" maxlength="{{ recibo_maximo }}" required autocomplete="off"></div>
+      <div class="campo"><span>Monto (C$): *</span><input type="number" name="monto" min="0.01" step="0.01" required></div>
+      <div class="campo"><span>Forma de pago</span><select name="metodo">{% for v, t in metodos.items() %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
+      <div class="campo"><span>Referencia</span><input name="referencia" placeholder="Nº de transferencia o voucher (si no es efectivo)"></div>
+      <div class="campo"><span>Foto del recibo</span><input type="file" name="foto" accept="image/*" aria-label="Foto del recibo"></div>
+      <div class="acciones"><button class="btn">Registrar el pago</button></div>
+    </fieldset>
+  </form>
+  {% endif %}
+  {% endif %}
+{% endblock %}

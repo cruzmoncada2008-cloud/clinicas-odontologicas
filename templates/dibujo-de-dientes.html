@@ -25,15 +25,17 @@
 {% endmacro %}
 
 {# Un diente con su estado y lo de cada cara ({cara: hallazgo}). Los dibujos de abajo se voltean enteros: así la
-   cara pegada a la corona siempre es la vestibular (mira hacia afuera de la boca) y la de lejos, la lingual. #}
-{% macro diente(d, estado, caras) %}
-{% set t = tipo_de_diente(d) %}{% set forma = "#forma-" ~ t %}
+   cara pegada a la corona siempre es la vestibular (mira hacia afuera de la boca) y la de lejos, la lingual.
+   hecho: como en el odontograma UAM-F0-001, en rojo lo que es necesidad y en azul lo ya efectuado. #}
+{% macro diente(d, estado, caras, hecho=false) %}
+{% set t = tipo_de_diente(d) %}{% set forma = "#forma-" ~ t %}{% set color = "marca-azul" if hecho else "marca-roja" %}
 {% set mesial, distal = ("27,78 35,70 35,100 27,92", "5,70 13,78 13,92 5,100") if mesial_a_la_derecha(d) else ("5,70 13,78 13,92 5,100", "27,78 35,70 35,100 27,92") %}
 <svg viewBox="0 0 40 100" class="dibujo-diente" aria-hidden="true" focusable="false">
   <g{% if d // 10 not in (1, 2, 5, 6) %} transform="translate(0 100) scale(1 -1)"{% endif %}>
-    {% if estado == "ausente" %}
+    {% if estado in ("ausente", "espacio") %}
+    {# ausente: — rojo el que falta reponer, azul el diente repuesto; espacio: = a mantener (rojo) o mantenido (azul) #}
     <use href="{{ forma }}" class="contorno ausente"/>
-    <path d="M7 8 L33 58 M33 8 L7 58" class="marca marca-azul"/>
+    <path d="{{ 'M2 46 H38' if estado == 'ausente' else 'M2 42 H38 M2 52 H38' }}" class="marca {{ color }}"/>
     {% else %}
     <use href="{{ forma }}" class="contorno"{% if estado == "implante" %} clip-path="url(#solo-corona)"{% endif %}/>
     {% if estado == "implante" %}
@@ -41,13 +43,16 @@
     {% elif estado in ("caries", "obturado") %}
     <rect x="0" y="36" width="40" height="30" clip-path="url(#recorte-{{ t }})" class="relleno-{{ estado }}"/>
     {% elif estado == "corona" %}
-    <use href="{{ forma }}" class="corona" clip-path="url(#solo-corona)"/>
+    <use href="{{ forma }}" class="corona{{ '' if hecho else ' necesidad' }}" clip-path="url(#solo-corona)"/>
+    {% elif estado in ("pilar_puente", "mantenedor") %}
+    <path d="{{ 'M20 0 V64' if estado == 'pilar_puente' else 'M16 0 V64 M24 0 V64' }}" class="marca {{ color }}"/>
     {% elif estado == "endodoncia" %}
     <use href="#conducto-{{ t }}" class="conducto"/>
     {% elif estado == "fractura" %}
     <path d="M7 43 L15 50 L21 42 L33 52" class="marca marca-roja"/>
     {% elif estado == "extraccion" %}
-    <path d="M5 5 L35 61 M35 5 L5 61" class="marca marca-roja"/>
+    {# / roja: extracción indicada; X azul: extracción efectuada #}
+    <path d="{{ 'M5 5 L35 61 M35 5 L5 61' if hecho else 'M33 5 L7 61' }}" class="marca {{ color }}"/>
     {% endif %}
     {% endif %}
     <polygon points="5,70 35,70 27,78 13,78" class="cara {{ caras.vestibular }}"/>
@@ -59,16 +64,20 @@
 </svg>
 {% endmacro %}
 
-{# Muestra pequeña de cada marca, para la leyenda #}
-{% macro muestra(cual) %}
+{# Muestra pequeña de cada marca, para la leyenda (el simbolismo del odontograma de la Facultad) #}
+{% macro muestra(cual, hecho=false) %}
+{% set color = "marca-azul" if hecho else "marca-roja" %}
 <svg viewBox="0 0 20 20" class="muestra" aria-hidden="true" focusable="false">
   {% if cual in ("caries", "obturado", "sellante") %}<rect x="3" y="3" width="14" height="14" class="cara {{ cual }}"/>
   {% elif cual == "endodoncia" %}<path d="M10 2 V18" class="conducto"/>
-  {% elif cual == "corona" %}<circle cx="10" cy="10" r="6.5" class="corona"/>
+  {% elif cual == "corona" %}<circle cx="10" cy="10" r="6.5" class="corona{{ '' if hecho else ' necesidad' }}"/>
   {% elif cual == "implante" %}<path d="M7 3 H13 L12 17 H8 Z M7 7 H13 M7 11 H13" class="tornillo"/>
   {% elif cual == "fractura" %}<path d="M2 8 L8 13 L12 7 L18 12" class="marca marca-roja"/>
-  {% elif cual == "extraccion" %}<path d="M4 4 L16 16 M16 4 L4 16" class="marca marca-roja"/>
-  {% elif cual == "ausente" %}<path d="M4 4 L16 16 M16 4 L4 16" class="marca marca-azul"/>
+  {% elif cual == "extraccion" %}<path d="{{ 'M4 4 L16 16 M16 4 L4 16' if hecho else 'M16 3 L4 17' }}" class="marca {{ color }}"/>
+  {% elif cual == "ausente" %}<path d="M2 10 H18" class="marca {{ color }}"/>
+  {% elif cual == "pilar_puente" %}<path d="M10 2 V18" class="marca {{ color }}"/>
+  {% elif cual == "mantenedor" %}<path d="M7 2 V18 M13 2 V18" class="marca {{ color }}"/>
+  {% elif cual == "espacio" %}<path d="M2 7 H18 M2 13 H18" class="marca {{ color }}"/>
   {% endif %}
 </svg>
 {% endmacro %}

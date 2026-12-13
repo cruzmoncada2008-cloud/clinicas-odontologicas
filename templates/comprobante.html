@@ -1,0 +1,45 @@
+{% extends "plantilla-base.html" %}
+{% block titulo %}Comprobante {{ t.id|documento }} - Clínicas Odontológicas{% endblock %}
+{% block contenido %}
+  <p class="sin-imprimir"><a href="{{ url_for('tratamientos', pid=t.paciente_id) }}">&larr; Volver a los tratamientos</a>
+    · <button type="button" class="btn chico" data-imprimir>Imprimir</button></p>
+  <div class="hoja comprobante">
+    <p class="centrado"><b>Comprobante de práctica odontológica</b><br>
+      Universidad Americana - UAM<br>
+      Fecha creación: {{ creado }}<br>
+      Fecha impresión: {{ impreso }}</p>
+    <table class="datos">
+      <tbody>
+        <tr><th>Doc #:</th><td>{{ t.id|documento }}</td></tr>
+        <tr><th>Concepto:</th><td>{{ concepto }}</td></tr>
+        <tr><th>CIF:</th><td>{{ estudiante.cif }}</td></tr>
+        <tr><th>Estudiante:</th><td>{{ estudiante.nombre }}</td></tr>
+        <tr><th>Programa:</th><td>Odontología</td></tr>
+        <tr><th>Exp #:</th><td>{{ t.expediente }}</td></tr>
+        <tr><th>Paciente:</th><td>{{ t.paciente }}</td></tr>
+        <tr><th>Moneda:</th><td>Córdobas</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th>Tratamiento</th><th>Fac #</th><th class="num">Cant</th><th class="num">Precio</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        <tr><td>{{ t.nombre }}{{ ' del ' ~ t.diente if t.diente }}</td><td>1</td><td class="num">1</td>
+          <td class="num">{{ t.precio|cordobas }}</td><td class="num">{{ (t.precio - t.descuento_monto)|cordobas }}</td></tr>
+        {% if t.descuento_monto %}<tr><td colspan="5" class="tenue">Descuento: {{ t.descuento_monto|cordobas }}</td></tr>{% endif %}
+        <tr><th colspan="4" class="num">Total:</th><td class="num"><b>{{ (t.precio - t.descuento_monto)|cordobas }}</b></td></tr>
+      </tbody>
+    </table>
+    <p class="centrado"><b>Facturaciones pendientes del tratamiento</b></p>
+    <table>
+      <thead><tr><th>Tratamiento</th><th class="num">Monto</th></tr></thead>
+      <tbody>
+        {% for f in pendientes %}<tr><td>{{ f.nombre }}{{ ' del ' ~ f.diente if f.diente }}</td><td class="num">{{ f.monto|cordobas }}</td></tr>
+        {% else %}<tr><td colspan="2" class="tenue">Ninguna.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <div class="firmas-dos">
+      <div class="linea-firma">Cajero</div>
+      <div class="linea-firma">Estudiante</div>
+    </div>
+  </div>
+{% endblock %}

@@ -2,16 +2,13 @@
 {% block titulo %}Tratamientos de {{ p.nombre }} - Clínicas Odontológicas{% endblock %}
 {% block contenido %}
   <p><a href="{{ url_for('expediente', pid=p.id) }}">&larr; Volver al expediente</a></p>
-  <h2>Tratamientos y cobros de {{ p.nombre }}</h2>
+  <h2>Tratamientos de {{ p.nombre }}</h2>
 
   <div class="tabla">
     <table>
       <tbody>
         <tr><th>Total del plan</th><td class="num">{{ cuenta.plan|cordobas }}</td></tr>
-        <tr><th>Realizado (lo que se cobra)</th><td class="num">{{ cuenta.realizado|cordobas }}</td></tr>
-        <tr><th>Pagado</th><td class="num">{{ cuenta.abonado|cordobas }}</td></tr>
-        <tr><th>{{ "Saldo a favor del paciente" if cuenta.saldo < 0 else "Saldo pendiente" }}</th>
-          <td class="num {{ 'rojo' if cuenta.saldo > 0 else 'verde' }}"><b>{{ cuenta.saldo|abs|cordobas }}</b></td></tr>
+        <tr><th>Realizado (cargado al estado de cuenta del estudiante)</th><td class="num">{{ cuenta.realizado|cordobas }}</td></tr>
       </tbody>
     </table>
   </div>
@@ -62,7 +59,7 @@
       <tbody>
         {% for t in plan %}
         <tr>
-          <td>{{ fases[t.fase] }}</td><td>{{ t.nombre }}{% if t.orden_id %}<div class="tenue">Orden Nº {{ t.orden_id }}</div>{% endif %}</td>
+          <td>{{ fases[t.fase] }}</td><td>{{ t.nombre }}{% if t.realizado %}<div><a class="tenue" href="{{ url_for('comprobante', tid=t.id) }}">Comprobante {{ t.id|documento }}</a></div>{% endif %}</td>
           <td>{{ t.diente or '—' }}{{ ' · ' ~ superficies[t.superficie] if t.superficie }}</td>
           <td class="num">{{ (t.precio - t.descuento_monto)|cordobas }}</td>
           <td class="{{ 'verde' if t.aprobado_por_id else 'amarillo' }}">{{ nombre_de(t.aprobado_por_id) if t.aprobado_por_id else "Sin aprobar" }}</td>
@@ -83,8 +80,8 @@
               </form>
             </details>
             {% else %}<span class="tenue">Para marcarlo realizado hace falta una cita confirmada o atendida.</span>{% endif %}
-            {% if not t.orden_id %}<form method="post" class="en-linea"><input type="hidden" name="id" value="{{ t.id }}">
-              <button class="btn chico peligro" name="accion" value="quitar">Quitar</button></form>{% endif %}
+            <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ t.id }}">
+              <button class="btn chico peligro" name="accion" value="quitar">Quitar</button></form>
             {% elif es_rol == "profesor" and not t.aprobado_por_id %}
             <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ t.id }}">
               <button class="btn chico" name="accion" value="aprobar_tratamiento">Aprobar</button></form>
@@ -99,52 +96,7 @@
     </table>
   </div>
 
-  <h2>Órdenes de cobro</h2>
-  <p class="tenue">La orden lleva lo del plan que todavía no está en otra orden, con el precio del tarifario. La generan el
-     profesor o la Facultad; el paciente la presenta en caja y cada pago queda como un recibo de la orden.</p>
-  {% if ordenes %}
-  <ul>{% for o in ordenes %}<li><a href="{{ url_for('orden', oid=o.id) }}">Orden Nº {{ o.id }}</a> · {{ o.creada }} ·
-    {{ o.total|cordobas }} · <span class="{{ 'verde' if o.estado == 'pagada' else 'tenue' if o.estado == 'anulada' else 'amarillo' }}">{{ {"pendiente": "Pendiente de pago", "abonada": "Con abonos, falta " ~ (o.saldo|cordobas), "pagada": "Pagada", "anulada": "Anulada"}[o.estado] }}</span></li>{% endfor %}</ul>
-  {% endif %}
-  {% if es_rol in ("profesor", "facultad") and sin_orden and not p.finalizado_en %}
-  <form method="post"><input type="hidden" name="accion" value="orden">
-    <button class="btn">Generar orden de cobro ({{ sin_orden }} {{ "tratamiento" if sin_orden == 1 else "tratamientos" }})</button></form>
-  {% elif es_rol == "estudiante" and sin_orden %}
-  <p class="tenue">La orden de cobro la genera su profesor o la Facultad.</p>
-  {% endif %}
-
-  <h2>Pagos</h2>
-  {% if es_rol == "facultad" and por_pagar %}
-  <form method="post">
-    <input type="hidden" name="accion" value="pago">
-    <fieldset>
-      <legend>Registrar un pago</legend>
-      <div class="campo"><span>Orden: *</span><select name="orden" required>
-        {% for o in por_pagar %}<option value="{{ o.id }}">Nº {{ o.id }} · falta {{ o.saldo|cordobas }}</option>{% endfor %}</select></div>
-      <div class="campo"><span>Monto (C$): *</span><input type="number" name="monto" min="0.01" step="0.01" required></div>
-      <div class="campo"><span>Nº de recibo: *</span><input name="numero" maxlength="40" required></div>
-      <div class="campo"><span>Forma de pago</span><select name="metodo">{% for v, t in metodos.items() %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></div>
-      <div class="campo"><span>Referencia</span><input name="referencia" placeholder="Nº de transferencia o voucher (si no es efectivo)"></div>
-      <div class="acciones"><button class="btn">Registrar</button></div>
-    </fieldset>
-  </form>
-  {% endif %}
-  <div class="tabla">
-    <table>
-      <thead><tr><th>Nº de recibo</th><th>Fecha</th><th>Orden</th><th class="num">Monto</th><th>Hoja de control de</th>
-        <th>Firma del docente</th><th class="sin-imprimir"></th></tr></thead>
-      <tbody>
-        {% for r in recibos %}
-        <tr><td><b>{{ r.numero }}</b></td><td class="fecha">{{ r.fecha|dmy }}</td><td>Nº {{ r.orden_id }}<div class="tenue">{{ r.tratamiento }}</div></td>
-          <td class="num">{{ r.monto|cordobas }}</td><td>{{ nombre_de(r.estudiante_id) }}</td>
-          <td>{% if r.firmado_por_id %}<span class="verde">{{ nombre_de(r.firmado_por_id) }}</span>
-              {% else %}<span class="amarillo">Pendiente</span>{% endif %}</td>
-          <td class="acciones sin-imprimir">{% if r.url and (es_rol != "estudiante" or r.estudiante_id == yo) %}<a class="btn chico" href="{{ url_for('recibo_foto', rid=r.id) }}" target="_blank">Ver foto</a>{% endif %}</td></tr>
-        {% else %}
-        <tr><td class="vacio" colspan="7"><b>Todavía no hay pagos</b>{{ "Regístrelos con el formulario de arriba o en la orden de cobro." if es_rol == "facultad" else "Aparecen aquí cuando el paciente paga una orden de cobro." }}</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <p class="tenue">El estudiante sube la foto de cada recibo en la <a href="{{ url_for('control') }}">Hoja de control</a>.</p>
+  <p class="tenue">Cada tratamiento realizado tiene su comprobante de práctica y se carga al
+     <a href="{{ url_for('estado_de_cuenta') }}">estado de cuenta</a> del estudiante que lo realizó; el docente lo firma en
+     <a href="{{ url_for('control') }}">Requisitos</a>.</p>
 {% endblock %}

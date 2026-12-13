@@ -102,8 +102,8 @@ def usuario(cif, fin):
             datos = {"diagnostico": f"Revisión {random.randint(1, 999)}", "accion": "borrador"} \
                 if paso == "Guardar historia" else None
         else:
-            paso = random.choice(["Inicio", "Pacientes", "Citas", "Hoja de control", "Clínicas"])
-            ruta = {"Inicio": "/menu", "Pacientes": "/pacientes", "Citas": "/citas", "Hoja de control": "/control",
+            paso = random.choice(["Inicio", "Pacientes", "Citas", "Requisitos", "Clínicas"])
+            ruta = {"Inicio": "/menu", "Pacientes": "/pacientes", "Citas": "/citas", "Requisitos": "/control",
                     "Clínicas": "/salas"}[paso]
             datos = None
         visitar(abrir, paso, ruta, datos)

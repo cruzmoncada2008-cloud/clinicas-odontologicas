@@ -2,7 +2,8 @@
 -- Lo corre crear_tablas en cada despliegue (y restaurar, después de esquema.sql): todo es "si no existe" o
 -- "reemplazar", así que repetirlo no cambia nada ni borra datos.
 
--- Dos estados más del diente entero: implante y fractura. Se quita la regla vieja, se llame como se llame
+-- Dos estados más del diente entero: implante y fractura (y los del odontograma UAM-F0-001 de la v17: pilar de
+-- puente, soporte de mantenedor de espacio y espacio a mantener). Se quita la regla vieja, se llame como se llame
 DO $$
 DECLARE r record;
 BEGIN
@@ -12,7 +13,8 @@ BEGIN
     END LOOP;
 END $$;
 ALTER TABLE dientes ADD CONSTRAINT dientes_estado_check CHECK (estado IN
-    ('sano', 'caries', 'obturado', 'corona', 'endodoncia', 'ausente', 'extraccion', 'implante', 'fractura'));
+    ('sano', 'caries', 'obturado', 'corona', 'endodoncia', 'ausente', 'extraccion', 'implante', 'fractura',
+     'pilar_puente', 'mantenedor', 'espacio'));
 
 -- Lo hallado en cada cara del diente. Cuelga del diente del odontograma: mismo paciente, mismo diente
 CREATE TABLE IF NOT EXISTS caras (

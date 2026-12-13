@@ -64,14 +64,16 @@ COMENTARIOS = COMENTARIOS if COMENTARIOS.startswith("https://") else ""
 ROLES = {"profesor": "Profesor", "estudiante": "Estudiante", "facultad": "Facultad"}
 # Pestanas de cada rol: (nombre, endpoint). La bitacora la revisan el profesor y la Facultad
 MENUS = {"estudiante": [("Inicio", "menu"), ("Mis pacientes", "pacientes"), ("Mis citas", "citas"), ("Clínicas", "salas"),
-                        ("Materiales", "materiales"), ("Hoja de control", "control"), ("Comentarios", "comentarios")],
-         # El profesor supervisa: sus clases, las citas y tratamientos de sus estudiantes y los recibos
+                        ("Materiales", "materiales"), ("Requisitos", "control"), ("Estado de cuenta", "estado_de_cuenta"),
+                        ("Comentarios", "comentarios")],
+         # El profesor supervisa: sus clases, las citas y tratamientos de sus estudiantes y sus requisitos
          "profesor": [("Inicio", "menu"), ("Mis grupos", "clases"), ("Pacientes", "pacientes"), ("Citas", "citas"),
-                      ("Clínicas", "salas"), ("Hoja de control", "control"), ("Bitácora", "bitacora"),
+                      ("Clínicas", "salas"), ("Requisitos", "control"), ("Bitácora", "bitacora"),
                       ("Comentarios", "comentarios")],
          "facultad": [("Inicio", "menu"), ("Pacientes", "pacientes"), ("Citas", "citas"), ("Clínicas", "salas"),
                       ("Tarifario", "tarifario"), ("Inventario", "inventario"), ("Cuentas", "administrar_cuentas"),
-                      ("Grupos", "clases"), ("Hoja de control", "control"), ("Bitácora", "bitacora")]}
+                      ("Grupos", "clases"), ("Requisitos", "control"), ("Estado de cuenta", "estado_de_cuenta"),
+                      ("Bitácora", "bitacora")]}
 QUE_HACE = {"estudiante": ["Entrar al grupo de su profesor con el código QR que él le da",
                            "Registrar a sus pacientes y la razón por la que vienen",
                            "Agendar sus citas (las aprueba su profesor), confirmarlas, reprogramarlas o cancelarlas",
@@ -80,18 +82,19 @@ QUE_HACE = {"estudiante": ["Entrar al grupo de su profesor con el código QR que
                            "Llenar la historia clínica y anotar el plan de tratamiento por fases",
                            "Pedir materiales a proveeduría",
                            "Recoger la firma del paciente en el consentimiento informado e imprimirlo",
-                           "Subir la foto de cada recibo de pago y entregar impresa la hoja de control"],
+                           "Ver su estado de cuenta e imprimir el comprobante de cada práctica realizada",
+                           "Entregar impreso el formato de requisitos firmado por el docente"],
             "profesor": ["Generar los códigos QR con los que sus estudiantes entran a sus grupos",
                          "Aprobar a los pacientes que registra cada estudiante o rechazarlos con una observación",
                          "Aprobar las citas que agendan sus estudiantes, o agendarlas él mismo (ya aprobadas)",
                          "Aprobar los tratamientos que realizan sus estudiantes",
                          "Aprobar el odontograma o devolverlo con lo que hay que corregir",
-                         "Generar la orden de cobro de un paciente y firmar los recibos de pago",
+                         "Firmar en el formato de requisitos los tratamientos que realizan sus estudiantes",
                          "Revisar la bitácora del sistema"],
             "facultad": ["Crear, corregir y desactivar las cuentas, crear los grupos y sus subgrupos y repartir a los estudiantes",
                          "Entregar los materiales que piden los estudiantes y llevar las entradas y salidas del inventario",
                          "Administrar las clínicas, el tarifario y resolver las fallas reportadas",
-                         "Generar las órdenes de cobro y registrar los pagos de los pacientes",
+                         "Llevar el estado de cuenta de cada estudiante y registrar sus pagos en caja",
                          "Cambiar un paciente de estudiante con el resumen del trabajo del anterior",
                          "Ver todo lo que pasa en el sistema y revisar la bitácora"]}
 
@@ -105,7 +108,21 @@ DIENTES = PERMANENTES | set(TEMPORALES_ARRIBA + TEMPORALES_ABAJO)
 # Estado del diente entero (dientes.estado) -> como se muestra. Lo de cada cara va aparte (HALLAZGOS_CARA)
 ESTADOS = {"sano": "Sano", "endodoncia": "Endodoncia", "corona": "Corona", "implante": "Implante",
            "fractura": "Fractura", "extraccion": "Extracción indicada", "ausente": "Ausente",
-           "caries": "Caries extensa (toda la corona)", "obturado": "Obturado (toda la corona)"}
+           "caries": "Caries extensa (toda la corona)", "obturado": "Obturado (toda la corona)",
+           "pilar_puente": "Pilar de puente", "mantenedor": "Soporte de mantenedor de espacio",
+           "espacio": "Espacio a mantener"}
+# Los que en el odontograma de la Facultad (UAM-F0-001) van en rojo si son necesidad y en azul si ya se hicieron:
+# cómo se llaman ya hechos (dientes.hecho)
+EFECTUADOS = {"ausente": "Diente repuesto", "extraccion": "Extracción efectuada", "corona": "Corona efectuada",
+              "pilar_puente": "Pilar de puente efectuado", "mantenedor": "Soporte de mantenedor de espacio efectuado",
+              "espacio": "Espacio mantenido"}
+# Modelo de abreviaturas de la Facultad: van en el recuadro de cada diente (dientes.abreviaturas)
+ABREVIATURAS = {"Ag": "Amalgama", "Ba": "Banda", "Br": "Bracket", "C": "Caries", "Ce": "Cemento", "Co": "Corona",
+                "Fi": "Fístula", "Fd": "Fractura de dentina", "Fe": "Fractura de esmalte", "Fp": "Fractura penetrante",
+                "In": "Incrustación", "Mb": "Mancha blanca", "Mm": "Mancha marrón", "Mt": "Mancha traslúcida",
+                "Mc": "Mantenedor de espacio", "Pm": "Perno muñón", "Pr": "Prótesis", "Rr": "Resto radicular",
+                "Se": "Sellador", "R": "Resina", "Sp": "Surco profundo", "Sr": "Surco remineralizado",
+                "Tc": "Tratamiento de conducto"}
 # Lo hallado en una cara del diente (caras.hallazgo): rojo lo que hay que tratar, azul lo ya tratado
 HALLAZGOS_CARA = {"caries": "Caries", "obturado": "Obturación", "sellante": "Sellante"}
 SUPERFICIES = {"oclusal": "Oclusal", "mesial": "Mesial", "distal": "Distal", "vestibular": "Vestibular",
@@ -150,6 +167,8 @@ ESQUEMA = (Path(__file__).parent / "base-de-datos" / "esquema.sql").read_text(en
 MIGRAR_V15 = (Path(__file__).parent / "base-de-datos" / "migrar-v14-a-v15.sql").read_text(encoding="utf-8")
 # Modelo v16 (odontograma por caras, periodontograma y subgrupos): se corre en cada despliegue, no cambia nada si ya esta
 MODELO_V16 = (Path(__file__).parent / "base-de-datos" / "modelo-v16.sql").read_text(encoding="utf-8")
+# Modelo v17 (los formatos en papel de la Facultad: estado de cuenta, requisitos, odontograma UAM-F0-001...), igual
+MODELO_V17 = (Path(__file__).parent / "base-de-datos" / "modelo-v17.sql").read_text(encoding="utf-8")
 # Los 153 municipios de Nicaragua con las coordenadas de su cabecera (de Wikidata), para anotar en la bitacora el
 # municipio desde donde se entro sin mandar la ubicacion a ningun servicio de afuera (ver municipio_de)
 with open(Path(__file__).parent / "base-de-datos" / "municipios-de-nicaragua.csv", encoding="utf-8", newline="") as _f:
@@ -180,6 +199,7 @@ GRUPOS = {1: "Clínicas pregrado", 2: "Clínicas posgrado"}  # valor de salas.en
 # (columnas de 7, 7 y 6). Se numeran seguidas: de la 1 a la 30 pregrado y de la 31 a la 50 posgrado
 PREGRADO, POSGRADO = 30, 20
 MOTIVO_MAXIMO = 500  # caracteres del motivo de una clinica que no funciona
+OBSERVACIONES_MAXIMO = 1000  # caracteres de las observaciones de un formato (odontograma, evaluación...)
 RECIBO_MAXIMO = 40  # caracteres del numero de recibo
 FALLOS_MAXIMOS, MINUTOS_BLOQUEO = 5, 15  # tras 5 claves equivocadas seguidas la cuenta espera 15 min
 CLAVE_MINIMA = 8  # caracteres de la contraseña que la Facultad le pone a una cuenta
@@ -275,6 +295,7 @@ def crear_tablas():
             print("Modelo de datos pasado de v14 a v15 (tabla inscripciones).")
         with bd().transaction():
             sql(MODELO_V16)
+            sql(MODELO_V17)
         if not CLAVE_INICIAL:
             print("CLAVE_INICIAL no está configurada: no se crean las cuentas iniciales.")
         for cif, (nombre, rol, anio) in CUENTAS_INICIALES.items() if CLAVE_INICIAL else ():
@@ -361,7 +382,9 @@ def restaurar(nombre):
         datos = (CARPETA_LOCAL / nombre).read_bytes()
     if not sql("SELECT to_regclass('clases') AS t").fetchone()["t"]:
         sql(ESQUEMA)  # las tablas de esta version del sistema, vacias
-    sql(MODELO_V16)  # y lo del modelo v16, si falta
+    with bd().transaction():  # y lo de los modelos v16 y v17, si falta
+        sql(MODELO_V16)
+        sql(MODELO_V17)
     with zipfile.ZipFile(io.BytesIO(datos)) as z, bd().transaction(), bd().cursor() as cur:
         # Los datos ya pasaron las reglas cuando se guardaron: las reglas automaticas no se repiten al cargarlos
         cur.execute("SET LOCAL clinicas.restaurando = 'si'")
@@ -514,15 +537,31 @@ def nombre_de_cara(d, cara):
         return "Palatina"
     return SUPERFICIES[cara]
 
-def resumen_del_diente(d, estado, caras, nota=""):
-    """El diente en palabras, por ejemplo «Endodoncia · caries en oclusal y mesial · nota»."""
-    partes = [ESTADOS[estado]] if estado != "sano" or not caras else []
+def resumen_del_diente(d, estado, caras, nota="", hecho=False, abreviaturas=()):
+    """El diente en palabras, por ejemplo «Endodoncia · caries en oclusal y mesial · Tc · nota»."""
+    nombre = EFECTUADOS[estado] if hecho and estado in EFECTUADOS else ESTADOS[estado]
+    partes = [nombre] if estado != "sano" or not (caras or abreviaturas) else []
     for hallazgo, nombre in HALLAZGOS_CARA.items():
         en = [nombre_de_cara(d, c).lower() for c in SUPERFICIES if caras.get(c) == hallazgo]
         if en:
             partes.append(f"{nombre.lower()} en " + (", ".join(en[:-1]) + " y " + en[-1] if len(en) > 1 else en[0]))
-    texto = " · ".join(partes + ([nota] if nota else []))
+    texto = " · ".join(partes + ([" ".join(abreviaturas)] if abreviaturas else []) + ([nota] if nota else []))
     return texto[:1].upper() + texto[1:]
+
+def cpo_de(dientes, caras):
+    """Índice CPO-D de los dientes permanentes: C cariados (sin tratar), P perdidos (ausentes o con extracción
+    indicada o hecha) y O obturados sin caries. dientes = {diente: fila}, caras = {diente: {cara: hallazgo}}."""
+    c = p = o = 0
+    for d in PERMANENTES:
+        f = dientes.get(d) or {}
+        estado, en_caras = f.get("estado", "sano"), set(caras.get(d, {}).values())
+        if estado in ("ausente", "extraccion"):
+            p += 1
+        elif estado == "caries" or "caries" in en_caras:
+            c += 1
+        elif estado == "obturado" or "obturado" in en_caras or (estado == "corona" and f.get("hecho")):
+            o += 1
+    return {"c": c, "p": p, "o": o, "cpo": c + p + o}
 
 def caras_de(pid):
     """{diente: {cara: hallazgo}} del odontograma del paciente."""
@@ -530,6 +569,11 @@ def caras_de(pid):
     for c in sql("SELECT diente, cara, hallazgo FROM caras WHERE paciente_id = %s", pid):
         caras.setdefault(c["diente"], {})[c["cara"]] = c["hallazgo"]
     return caras
+
+def dientes_de(pid):
+    """{diente: fila} del odontograma vigente del paciente (el de tratamiento)."""
+    return {f["diente"]: f for f in sql("SELECT diente, estado, nota, hecho, abreviaturas FROM dientes"
+                                        " WHERE paciente_id = %s", pid)}
 
 app.jinja_env.globals.update(tipo_de_diente=tipo_de_diente, mesial_a_la_derecha=mesial_a_la_derecha,
                              nombre_de_cara=nombre_de_cara, resumen_del_diente=resumen_del_diente)
@@ -951,8 +995,8 @@ def comun():
                      " (SELECT count(*) FROM existencias WHERE reponer) AS inventario,"
                      " (SELECT count(*) FROM solicitudes WHERE estado = 'pendiente') AS solicitudes").fetchone()
     elif rol == "profesor":  # y el profesor, lo que espera su firma o su aprobacion, solo de sus estudiantes
-        avisos = sql("SELECT (SELECT count(*) FROM recibos WHERE firmado_por_id IS NULL AND anulado_en IS NULL"
-                     " AND es_profesor_de(%s, estudiante_id)) AS control,"
+        avisos = sql("SELECT (SELECT count(*) FROM tratamientos t JOIN citas c ON c.id = t.cita_id"
+                     " WHERE t.verificado_por_id IS NULL AND es_profesor_de(%s, c.estudiante_id)) AS control,"
                      " (SELECT count(*) FROM pacientes WHERE aprobado_en IS NULL AND rechazo = ''"
                      " AND finalizado_en IS NULL AND eliminado_en IS NULL AND es_profesor_de(%s, estudiante_id)) AS pacientes,"
                      " (SELECT count(*) FROM citas WHERE aprobado_en IS NULL AND estado = 'programada' AND inicio > now()"
@@ -1128,8 +1172,9 @@ def clases_de(cuenta_id):
     """Los grupos en que esta inscrito el estudiante, con su profesor y, si ya tiene, su subgrupo y el profesor
     del subgrupo; [] si en ninguno."""
     return sql("SELECT k.*, p.nombre AS profesor, s.nombre AS subgrupo, sp.nombre AS profesor_subgrupo"
+               " , i.sala_id, sl.nombre AS unidad"
                " FROM inscripciones i JOIN clases k ON k.id = i.clase_id JOIN cuentas p ON p.id = k.profesor_id"
-               " LEFT JOIN subgrupos s ON s.id = i.subgrupo_id LEFT JOIN cuentas sp ON sp.id = s.profesor_id"
+               " LEFT JOIN salas sl ON sl.id = i.sala_id LEFT JOIN subgrupos s ON s.id = i.subgrupo_id LEFT JOIN cuentas sp ON sp.id = s.profesor_id"
                " WHERE i.estudiante_id = %s ORDER BY k.periodo DESC, k.nombre", cuenta_id).fetchall()
 
 
@@ -1480,8 +1525,8 @@ def cerrar(pid):
             # Se pide la cedula para que no se borre a nadie por un clic equivocado
             if sin_signos(request.form.get("cedula")) != sin_signos(p["cedula"]) or not texto:
                 flash("Para eliminarlo escriba la cédula del paciente y el motivo.", "error")
-            elif any(r["firmado_por_id"] for r in recibos_de(paciente_id=pid)):
-                flash(f"{p['nombre']} tiene recibos de pago firmados por el docente: no se puede eliminar."
+            elif sql("SELECT 1 FROM tratamientos WHERE paciente_id = %s AND verificado_por_id IS NOT NULL", pid).fetchone():
+                flash(f"{p['nombre']} tiene tratamientos firmados por el docente: no se puede eliminar."
                       " Si terminó su tratamiento, dele de alta.", "error")
             else:
                 # RNF07: no se borra nada; deja de verse y la Facultad lo puede restaurar desde Pacientes.
@@ -1495,7 +1540,7 @@ def cerrar(pid):
                 flash(f"{p['nombre']} fue eliminado. Su expediente se conserva y se puede restaurar.", "ok")
                 return redirect(url_for("pacientes"))
         return redirect(url_for("cerrar", pid=pid))
-    return render_template("dar-de-alta-o-eliminar-paciente.html", **comun(), p=p, nombre_de=nombre_de, cuenta=cuenta_de(pid),
+    return render_template("dar-de-alta-o-eliminar-paciente.html", **comun(), p=p, nombre_de=nombre_de,
                            pendientes=[t for t in plan_de(pid) if not t["cita_id"]])
 
 
@@ -1705,14 +1750,19 @@ def odontograma(pid):
                 d, estado = request.form.get("diente", type=int), request.form.get("estado")
                 nota = request.form.get("nota", "").strip()
                 caras = {c: request.form.get(f"cara_{c}", "") for c in SUPERFICIES}
-                if d not in DIENTES or estado not in ESTADOS or not set(caras.values()) <= {"", *HALLAZGOS_CARA}:
-                    flash("Elija el diente, su estado y lo que tiene cada cara.", "error")
+                # rojo o azul: solo los estados que en el papel pueden ser necesidad o trabajo efectuado
+                hecho = estado in EFECTUADOS and "hecho" in request.form
+                abreviaturas = [a for a in ABREVIATURAS if a in request.form.getlist("abreviaturas")]
+                if (d not in DIENTES or estado not in ESTADOS or not set(caras.values()) <= {"", *HALLAZGOS_CARA}
+                        or len(abreviaturas) != len(set(request.form.getlist("abreviaturas")))):
+                    flash("Elija el diente, su estado, lo que tiene cada cara y las abreviaturas de la lista.", "error")
                     return redirect(url_for("odontograma", pid=pid))
                 caras = {c: h for c, h in caras.items() if h}
-                que = f"el diente {d}: {resumen_del_diente(d, estado, caras, nota)}"
-                guardar = [("INSERT INTO dientes (paciente_id, diente, estado, nota) VALUES (%s, %s, %s, %s)"
-                            " ON CONFLICT (paciente_id, diente) DO UPDATE SET estado = excluded.estado,"
-                            " nota = excluded.nota", pid, d, estado, nota),
+                que = f"el diente {d}: {resumen_del_diente(d, estado, caras, nota, hecho, abreviaturas)}"
+                guardar = [("INSERT INTO dientes (paciente_id, diente, estado, nota, hecho, abreviaturas)"
+                            " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (paciente_id, diente) DO UPDATE SET"
+                            " estado = excluded.estado, nota = excluded.nota, hecho = excluded.hecho,"
+                            " abreviaturas = excluded.abreviaturas", pid, d, estado, nota, hecho, abreviaturas),
                            ("DELETE FROM caras WHERE paciente_id = %s AND diente = %s", pid, d),
                            *(("INSERT INTO caras (paciente_id, diente, cara, hallazgo) VALUES (%s, %s, %s, %s)",
                               pid, d, c, h) for c, h in caras.items())]
@@ -1733,6 +1783,14 @@ def odontograma(pid):
                 sql("UPDATE pacientes SET odonto_revision = '' WHERE id = %s AND odonto_revision = 'aprobada'", pid)
                 anotar(f"Anotó en el odontograma de {p['nombre']} {que}")
             flash("Foto guardada." if accion == "foto" else "Diente guardado.", "ok")
+        elif rol == "estudiante" and accion == "observaciones" and not p["finalizado_en"]:
+            texto = request.form.get("observaciones", "").strip()[:OBSERVACIONES_MAXIMO]
+            with bd().transaction():  # son parte del odontograma: si ya estaba aprobado, se vuelve a revisar
+                sql("UPDATE pacientes SET odonto_observaciones = %s,"
+                    " odonto_revision = CASE odonto_revision WHEN 'aprobada' THEN '' ELSE odonto_revision END"
+                    " WHERE id = %s", texto, pid)
+                anotar(f"Anotó las observaciones del odontograma de {p['nombre']}")
+            flash("Observaciones guardadas.", "ok")
         elif rol == "estudiante" and accion == "pedir":  # el odontograma es digital: no pide foto
             if sql("UPDATE pacientes SET odonto_revision = 'pedida' WHERE id = %s"
                    " AND odonto_revision IN ('', 'devuelta') RETURNING id", pid).fetchone():
@@ -1742,24 +1800,36 @@ def odontograma(pid):
             nota = request.form.get("nota", "").strip()
             if accion == "devolver" and not nota:
                 flash("Escriba qué tiene que corregir el estudiante.", "error")
-            elif sql("UPDATE pacientes SET odonto_revision = %s, odonto_revisor_id = %s, odonto_nota = %s"
+            elif sql("UPDATE pacientes SET odonto_revision = %s, odonto_revisor_id = %s, odonto_nota = %s,"
+                     # la primera aprobación deja fijo el odontograma inicial; el vigente es el de tratamiento
+                     " odonto_inicial = CASE WHEN %s THEN coalesce(odonto_inicial, %s::jsonb) ELSE odonto_inicial END"
                      " WHERE id = %s AND odonto_revision = 'pedida' RETURNING id",
-                     "aprobada" if accion == "aprobar" else "devuelta", yo, nota, pid).fetchone():
+                     "aprobada" if accion == "aprobar" else "devuelta", yo, nota, accion == "aprobar",
+                     json.dumps({"dientes": {d: {k: f[k] for k in ("estado", "nota", "hecho", "abreviaturas")}
+                                             for d, f in dientes_de(pid).items()}, "caras": caras_de(pid),
+                                 "fecha": hoy()}), pid).fetchone():
                 anotar(("Aprobó el odontograma de " if accion == "aprobar" else "Devolvió el odontograma de ")
                        + p["nombre"] + (f": {nota}" if nota else ""))
                 flash("Odontograma aprobado." if accion == "aprobar" else "Odontograma devuelto al estudiante.", "ok")
         return redirect(volver)
     elegido = request.args.get("diente", type=int)
-    dientes = {f["diente"]: f for f in sql("SELECT * FROM dientes WHERE paciente_id = %s", pid)}
-    caras = caras_de(pid)
+    # El inicial (lo que había al aprobarlo por primera vez) se ve tal cual quedó; el de tratamiento es el vigente
+    inicial = request.args.get("vista") == "inicial" and p["odonto_inicial"]
+    if inicial:
+        dientes = {int(d): f for d, f in inicial["dientes"].items()}
+        caras = {int(d): c for d, c in inicial["caras"].items()}
+    else:
+        dientes, caras = dientes_de(pid), caras_de(pid)
+    editable = rol == "estudiante" and not p["finalizado_en"] and not inicial
     return render_template(
         "odontograma.html", **comun(), p=p, nombre_de=nombre_de, arriba=ARRIBA, abajo=ABAJO,
         temporales_arriba=TEMPORALES_ARRIBA, temporales_abajo=TEMPORALES_ABAJO, estados=ESTADOS,
         hallazgos_cara=HALLAZGOS_CARA, superficies=SUPERFICIES, revisiones=REVISIONES, tipos_foto=TIPOS_FOTO,
-        elegido=elegido if rol == "estudiante" and not p["finalizado_en"] and elegido in DIENTES else None,
-        dientes=dientes, caras=caras,
-        editable=rol == "estudiante" and not p["finalizado_en"],
-        hallazgos=[d for d in sorted(DIENTES) if d in caras or (d in dientes and dientes[d]["estado"] != "sano")],
+        efectuados=EFECTUADOS, abreviaturas=ABREVIATURAS, inicial=inicial, cpo=cpo_de(dientes, caras),
+        elegido=elegido if editable and elegido in DIENTES else None,
+        dientes=dientes, caras=caras, editable=editable, observaciones_maximo=OBSERVACIONES_MAXIMO,
+        hallazgos=[d for d in sorted(DIENTES) if d in caras or (d in dientes and (dientes[d]["estado"] != "sano"
+                                                                                  or dientes[d]["abreviaturas"]))],
         hay_temporales=any(d > 50 for d in [*dientes, *caras]),
         fotos=sql("SELECT id, tipo, descripcion, to_char(creado_en AT TIME ZONE 'America/Managua', 'DD/MM/YYYY HH24:MI')"
                   " AS cuando FROM fotos WHERE paciente_id = %s ORDER BY id DESC", pid).fetchall())
@@ -1778,16 +1848,55 @@ def foto(pid, fid):
 ANCHO_SITIO = 26  # ancho en pixeles de cada sitio en la tabla y el grafico (3 por diente)
 MM = 4      # pixeles por milimetro en el grafico
 FURCA = {14, 24, *(d for d in PERMANENTES if d % 10 >= 6)}  # dientes con furca: molares y primeros premolares superiores
+EXAMENES = {1: "Examen inicial", 2: "Reevaluación"}  # las dos tomas con fecha del periodontograma de la Facultad
+# Hoja 2 del periodontograma de la Facultad (pacientes.perio_examen): lo que se puede marcar de cada grupo...
+EXAMEN_PERIO = {
+    "color": ("Color de la encía", ("Rosado pálido", "Rosa", "Púrpura")),
+    "textura": ("Textura", ("Punteada", "Lisa-brillante", "Rugosa")),
+    "consistencia": ("Consistencia", ("Firme", "Edematosa", "Fibroedematosa")),
+    "papila": ("Papila", ("Agrandada", "Triangulares", "Socavadas")),
+    "contorno": ("Contorno marginal", ("Regular", "Irregular", "Recesión")),
+    "exudado": ("Exudado", ("Seroso", "Hemorrágico", "Purulento")),
+    "vestibular": ("Área vestibular", ("Frenillo anormal", "Vestíbulo corto", "Insuficiente encía adherida")),
+    "calculo": ("Cálculo", ("Subgingival", "Supragingival")),
+    "radiograficos": ("Hallazgos radiográficos", ("Pérdida ósea horizontal", "Pérdida ósea vertical",
+                                                  "Pérdida de lámina dura", "Presencia de terceras molares",
+                                                  "Ligamento periodontal ensanchado", "Áreas radiculares"))}
+# ... y lo que se escribe
+TEXTOS_PERIO = {"local": "Factores locales", "sistemico": "Factores sistémicos",
+                "otros": "Otros hallazgos radiográficos", "diagnostico": "Diagnóstico", "pronostico": "Pronóstico"}
+
+def universal(d):
+    """El número del diente permanente en el sistema Universal (1 a 32), el del periodontograma en papel:
+    18 -> 1, 21 -> 9, 38 -> 17, 48 -> 32."""
+    cuadrante, n = divmod(d, 10)
+    return {1: 9 - n, 2: 8 + n, 3: 25 - n, 4: 24 + n}[cuadrante]
+
+app.jinja_env.globals["universal"] = universal
+
+def leer_examen_perio(form):
+    """La hoja 2 tal como se marcó y escribió; None si trae una opción que no es de la lista."""
+    datos = {}
+    for clave, (_, opciones) in EXAMEN_PERIO.items():
+        elegidas = form.getlist(clave)
+        if not set(elegidas) <= set(opciones):
+            return None
+        if elegidas:
+            datos[clave] = [o for o in opciones if o in elegidas]
+    for clave in TEXTOS_PERIO:
+        if texto := form.get(clave, "").strip()[:OBSERVACIONES_MAXIMO]:
+            datos[clave] = texto
+    return datos
 
 def sitios_en_pantalla(d, lingual):
     """Los 3 sitios de una cara del diente en el orden en que se ven, de izquierda a derecha."""
     base = 3 if lingual else 0
     return [base + i for i in ((0, 1, 2) if mesial_a_la_derecha(d) else (2, 1, 0))]
 
-def periodontograma_de(pid):
-    """{diente: fila} del periodontograma, y sus indices: % de sitios que sangran y con placa, sondaje y nivel de
-    insercion (NIC) promedio y cuantos sitios tienen bolsas de 4 y de 6 mm o mas. Sin sitios medidos, 0."""
-    filas = {f["diente"]: f for f in sql("SELECT * FROM periodonto WHERE paciente_id = %s", pid)}
+def periodontograma_de(pid, examen=1):
+    """{diente: fila} de un examen del periodontograma, y sus indices: % de sitios que sangran y con placa, sondaje y
+    nivel de insercion (NIC) promedio y cuantos sitios tienen bolsas de 4 y de 6 mm o mas. Sin sitios medidos, 0."""
+    filas = {f["diente"]: f for f in sql("SELECT * FROM periodonto WHERE paciente_id = %s AND examen = %s", pid, examen)}
     medidos = [(f["sondaje"][i], f["margen"][i] or 0, f["sangrado"][i], f["placa"][i])
                for f in filas.values() for i in range(6) if f["sondaje"][i] is not None]
     n = len(medidos)
@@ -1813,14 +1922,15 @@ def leer_periodontograma(form, ausentes):
                         "margen": [numero(f"m{d}_{i}", -15, 15) for i in range(6)],
                         "sangrado": [f"b{d}_{i}" in form for i in range(6)],
                         "placa": [f"p{d}_{i}" in form for i in range(6)],
-                        "movilidad": numero(f"mov{d}", 0, 3), "furca": numero(f"fur{d}", 0, 3) or None}
+                        "movilidad": numero(f"mov{d}", 0, 3), "furca": numero(f"fur{d}", 0, 3) or None,
+                        "impactacion": f"imp{d}" in form, "contacto_abierto": f"con{d}" in form}
         except ValueError:
             malos.append(d)
     return filas, malos
 
 def fila_vacia(f):
     return (all(x is None for x in f["sondaje"] + f["margen"]) and not any(f["sangrado"] + f["placa"])
-            and f["movilidad"] is None and not f["furca"])
+            and f["movilidad"] is None and not f["furca"] and not f["impactacion"] and not f["contacto_abierto"])
 
 def valores_de(filas):
     """Lo guardado, con los nombres de los campos del formulario."""
@@ -1836,6 +1946,9 @@ def valores_de(filas):
         for campo in ("movilidad", "furca"):
             if f[campo] is not None:
                 v[f"{campo[:3]}{d}"] = str(f[campo])
+        for campo in ("impactacion", "contacto_abierto"):
+            if f[campo]:
+                v[f"{campo[:3]}{d}"] = "1"
     return v
 
 def grafico_perio(dientes, filas, lingual, superior, ausentes):
@@ -1884,18 +1997,21 @@ def periodontograma(pid):
     yo, _, rol = quien()
     editable = rol == "estudiante" and not p["finalizado_en"]
     ausentes = {f["diente"] for f in sql("SELECT diente FROM dientes WHERE paciente_id = %s AND estado = 'ausente'", pid)}
+    examen = request.args.get("examen", 1, type=int)
+    examen = examen if examen in EXAMENES else 1
+    aqui = url_for("periodontograma", pid=pid, examen=examen)
     escrito = None
     accion = request.form.get("accion", "guardar")
     if request.method == "POST" and editable and accion == "pedir":
         if not sql("SELECT 1 FROM fotos WHERE paciente_id = %s AND tipo <> 'radiografia'", pid).fetchone():
             flash("Antes de pedir la revisión suba una foto del paciente (intraoral o extraoral).", "error")
-        elif not periodontograma_de(pid)[1]:
-            flash("Antes de pedir la revisión anote el sondaje.", "error")
+        elif not periodontograma_de(pid, 1)[1]:
+            flash("Antes de pedir la revisión anote el sondaje del examen inicial.", "error")
         elif sql("UPDATE pacientes SET perio_revision = 'pedida' WHERE id = %s"
                  " AND perio_revision IN ('', 'devuelta') RETURNING id", pid).fetchone():
             anotar(f"Pidió la revisión del periodontograma de {p['nombre']}")
             flash("Revisión pedida. El profesor la verá en su Inicio.", "ok")
-        return redirect(url_for("periodontograma", pid=pid))
+        return redirect(aqui)
     if request.method == "POST" and rol == "profesor" and accion in ("aprobar", "devolver") and not p["finalizado_en"]:
         nota = request.form.get("nota", "").strip()
         if accion == "devolver" and not nota:
@@ -1906,35 +2022,58 @@ def periodontograma(pid):
             anotar(("Aprobó el periodontograma de " if accion == "aprobar" else "Devolvió el periodontograma de ")
                    + p["nombre"] + (f": {nota}" if nota else ""))
             flash("Periodontograma aprobado." if accion == "aprobar" else "Periodontograma devuelto al estudiante.", "ok")
-        return redirect(url_for("periodontograma", pid=pid))
+        return redirect(aqui)
+    if request.method == "POST" and editable and accion == "hoja2":
+        datos = leer_examen_perio(request.form)
+        if datos is None:
+            flash("Marque solo las opciones de la lista.", "error")
+        else:
+            with bd().transaction():  # es parte del periodontograma: si ya estaba aprobado, se vuelve a revisar
+                sql("UPDATE pacientes SET perio_examen = %s::jsonb,"
+                    " perio_revision = CASE perio_revision WHEN 'aprobada' THEN '' ELSE perio_revision END"
+                    " WHERE id = %s", json.dumps(datos), pid)
+                anotar(f"Actualizó el examen periodontal (hoja 2) de {p['nombre']}")
+            flash("Examen periodontal guardado.", "ok")
+        return redirect(aqui + "#hoja2")
     if request.method == "POST" and editable and accion == "guardar":
         nuevas, malos = leer_periodontograma(request.form, ausentes)
-        if malos:
+        fecha = request.form.get("fecha", "")
+        if fecha and not fecha_o_nada(fecha):
+            flash("Elija la fecha del examen en el calendario.", "error")
+            escrito = request.form
+        elif malos:
             flash("Revise " + ("el diente " if len(malos) == 1 else "los dientes ") + ", ".join(map(str, malos))
                   + ": sondaje de 0 a 15 mm, margen de -15 a 15 mm, movilidad de 0 a 3 y furca de 0 a 3.", "error")
             escrito = request.form  # se vuelve a mostrar lo escrito, para no perderlo
         else:
             with bd().transaction():
-                sql("DELETE FROM periodonto WHERE paciente_id = %s", pid)
+                sql("DELETE FROM periodonto WHERE paciente_id = %s AND examen = %s", pid, examen)
                 for d, f in nuevas.items():
                     if not fila_vacia(f):
-                        sql("INSERT INTO periodonto (paciente_id, diente, movilidad, furca, sondaje, margen, sangrado,"
-                            " placa) VALUES (%s, %s, %s, %s, %s::smallint[], %s::smallint[], %s::boolean[], %s::boolean[])",
-                            pid, d, f["movilidad"], f["furca"], f["sondaje"], f["margen"], f["sangrado"], f["placa"])
+                        sql("INSERT INTO periodonto (paciente_id, diente, examen, movilidad, furca, sondaje, margen,"
+                            " sangrado, placa, impactacion, contacto_abierto) VALUES (%s, %s, %s, %s, %s, %s::smallint[],"
+                            " %s::smallint[], %s::boolean[], %s::boolean[], %s, %s)",
+                            pid, d, examen, f["movilidad"], f["furca"], f["sondaje"], f["margen"], f["sangrado"],
+                            f["placa"], f["impactacion"], f["contacto_abierto"])
+                # la fecha del examen (columna perio_fecha_1 o perio_fecha_2: examen es 1 o 2, ya validado)
+                sql(f"UPDATE pacientes SET perio_fecha_{examen} = %s WHERE id = %s", fecha or None, pid)
                 # Si ya estaba aprobado y se cambia, el profesor lo tiene que volver a revisar
                 sql("UPDATE pacientes SET perio_revision = '' WHERE id = %s AND perio_revision = 'aprobada'", pid)
-                anotar(f"Actualizó el periodontograma de {p['nombre']}")
+                anotar(f"Actualizó el periodontograma ({EXAMENES[examen].lower()}) de {p['nombre']}")
             flash("Periodontograma guardado.", "ok")
-            return redirect(url_for("periodontograma", pid=pid))
-    filas, indices = periodontograma_de(pid)
+            return redirect(aqui)
+    filas, indices = periodontograma_de(pid, examen)
     arcadas = [{"nombre": nombre, "interna": "Palatino" if superior else "Lingual",
-                "dientes": [{"d": d, "ausente": d in ausentes, "furca": d in FURCA,
+                "dientes": [{"d": d, "ausente": d in ausentes, "furca": d in FURCA, "u": universal(d),
                              "v": sitios_en_pantalla(d, False), "l": sitios_en_pantalla(d, True)} for d in lista],
                 "vestibular": grafico_perio(lista, filas, False, superior, ausentes),
                 "lingual": grafico_perio(lista, filas, True, superior, ausentes)}
                for nombre, lista, superior in (("Maxilar superior", ARRIBA, True), ("Mandíbula", ABAJO, False))]
     return render_template("periodontograma.html", **comun(), p=p, nombre_de=nombre_de, revisiones=REVISIONES,
                            editable=editable, arcadas=arcadas, indices=indices, ancho=48 * ANCHO_SITIO,
+                           examen=examen, examenes=EXAMENES, examen_perio=EXAMEN_PERIO, textos_perio=TEXTOS_PERIO,
+                           otro=periodontograma_de(pid, 3 - examen)[1], hoja2=p["perio_examen"] or {},
+                           fecha=p[f"perio_fecha_{examen}"],
                            tipos_foto=TIPOS_FOTO, fotos=sql("SELECT tipo FROM fotos WHERE paciente_id = %s", pid).fetchall(),
                            v=escrito if escrito is not None else valores_de(filas))
 
@@ -1948,45 +2087,18 @@ def plan_de(pid):
                " WHERE t.paciente_id = %s ORDER BY array_position(%s::text[], t.fase), t.id", pid, list(FASES)).fetchall()
 
 def cuenta_de(pid):
-    """Lo que cuesta el plan, lo realizado (lo que se cobra), lo pagado en recibos y el saldo pendiente."""
-    c = sql("SELECT coalesce(sum(precio - descuento_monto), 0) AS plan,"
-            " coalesce(sum(precio - descuento_monto) FILTER (WHERE cita_id IS NOT NULL), 0) AS realizado,"
-            " (SELECT coalesce(sum(pagado), 0) FROM resumen_ordenes WHERE paciente_id = %s AND anulado_en IS NULL)"
-            " AS abonado FROM tratamientos WHERE paciente_id = %s", pid, pid).fetchone()
-    c["saldo"] = c["realizado"] - c["abonado"]
-    return c
-
-
-def registrar_pago(orden, p, m):
-    """La Facultad registra un pago (recibo) de la orden; la base no deja pagar más que el saldo. Devuelve True si
-    quedó guardado."""
-    numero = request.form.get("numero", "").strip()
-    metodo = request.form.get("metodo", "efectivo")
-    referencia = request.form.get("referencia", "").strip() or None
-    if m is None or m <= 0:
-        flash("Escriba el monto del pago.", "error")
-    elif m > orden["saldo"]:
-        flash(f"El pago pasa el saldo de la orden ({cordobas(orden['saldo'])}).", "error")
-    elif not numero or len(numero) > RECIBO_MAXIMO:
-        flash(f"Escriba el número del recibo (hasta {RECIBO_MAXIMO} caracteres).", "error")
-    elif metodo not in METODOS_PAGO or (metodo != "efectivo" and not referencia):
-        flash("Elija cómo pagó y, si no fue en efectivo, el número de la transferencia o del voucher.", "error")
-    elif sql("SELECT 1 FROM recibos WHERE numero = %s", numero).fetchone():
-        flash("Ya hay un recibo con ese número.", "error")
-    else:
-        sql("INSERT INTO recibos (orden_id, numero, monto, metodo_pago, referencia, estudiante_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s)", orden["id"], numero, m, metodo, referencia, p["estudiante_id"])
-        anotar(f"Registró el pago {numero} de {cordobas(m)} de la orden Nº {orden['id']} de {p['nombre']}")
-        flash(f"Pago de {cordobas(m)} registrado.", "ok")
-        return True
-    return False
+    """Lo que cuesta el plan y lo realizado. Lo realizado se carga a la cuenta del estudiante que lo hizo (su
+    estado de cuenta); el paciente no lleva saldo en el sistema."""
+    return sql("SELECT coalesce(sum(precio - descuento_monto), 0) AS plan,"
+               " coalesce(sum(precio - descuento_monto) FILTER (WHERE cita_id IS NOT NULL), 0) AS realizado"
+               " FROM tratamientos WHERE paciente_id = %s", pid).fetchone()
 
 
 @app.route("/pacientes/<int:pid>/tratamientos", methods=["GET", "POST"])
 def tratamientos(pid):
-    """Plan de tratamiento con los precios del tarifario, las órdenes de cobro y los pagos del paciente.
-    El estudiante a cargo anota y marca lo realizado (en qué cita); el profesor lo aprueba; el profesor o la
-    Facultad generan la orden de cobro y la Facultad registra los pagos."""
+    """Plan de tratamiento con los precios del tarifario. El estudiante a cargo anota y marca lo realizado (en qué
+    cita); el profesor lo aprueba. Cada tratamiento realizado tiene su comprobante de práctica y se carga a la
+    cuenta del estudiante que lo realizó."""
     p = paciente(pid)
     if not p:
         return redirect(url_for("pacientes"))
@@ -2013,7 +2125,7 @@ def tratamientos(pid):
                     anotar(f"Anotó en el plan de {p['nombre']}: {proc['nombre']}" + (f" del {diente}" if diente else ""))
                 flash("Tratamiento anotado en el plan.", "ok")
         elif rol == "estudiante" and accion in ("realizado", "quitar"):
-            t = sql("SELECT t.id, t.orden_id, a.nombre FROM tratamientos t JOIN tarifario a ON a.id = t.tarifario_id"
+            t = sql("SELECT t.id, a.nombre FROM tratamientos t JOIN tarifario a ON a.id = t.tarifario_id"
                     " WHERE t.id = %s AND t.paciente_id = %s AND t.cita_id IS NULL",
                     request.form.get("id", type=int), pid).fetchone()
             cita = accion == "realizado" and sql(
@@ -2024,12 +2136,10 @@ def tratamientos(pid):
             elif t and accion == "realizado" and not cita:
                 flash("Elija la cita (confirmada o atendida, que ya pasó) en que se realizó.", "error")
             elif t and accion == "realizado":
-                # la cita dice quién lo hizo y cuándo: a ese estudiante le toca subir el recibo de pago
+                # la cita dice quién lo hizo y cuándo: a la cuenta de ese estudiante va el cargo
                 sql("UPDATE tratamientos SET cita_id = %s WHERE id = %s", cita["id"], t["id"])
                 anotar(f"Realizó a {p['nombre']}: {t['nombre']} (cita del {dmy(cita['fecha'])})")
-                flash(f"{t['nombre']} quedó como realizado.", "ok")
-            elif t and t["orden_id"]:
-                flash(f"{t['nombre']} ya está en la orden de cobro Nº {t['orden_id']}: no se quita.", "error")
+                flash(f"{t['nombre']} quedó como realizado; ya está en el estado de cuenta.", "ok")
             elif t:  # lo pendiente se puede quitar; lo realizado ya es historial
                 sql("DELETE FROM tratamientos WHERE id = %s", t["id"])
                 anotar(f"Quitó del plan de {p['nombre']}: {t['nombre']}")
@@ -2041,72 +2151,150 @@ def tratamientos(pid):
             if t:
                 anotar(f"Aprobó el tratamiento {t['nombre']} de {p['nombre']}")
                 flash(f"{t['nombre']} aprobado.", "ok")
-        elif rol in ("profesor", "facultad") and accion == "orden":
-            # RF16: la orden lleva todo lo del plan que todavia no esta en otra orden; el total lo calcula la base
-            with bd().transaction():
-                hay = sql("SELECT 1 FROM tratamientos WHERE paciente_id = %s AND orden_id IS NULL", pid).fetchone()
-                orden = hay and sql("INSERT INTO ordenes (paciente_id, creado_por_id) VALUES (%s, %s) RETURNING id",
-                                    pid, yo).fetchone()["id"]
-                if orden:
-                    sql("UPDATE tratamientos SET orden_id = %s WHERE paciente_id = %s AND orden_id IS NULL", orden, pid)
-                    total = sql("SELECT total FROM resumen_ordenes WHERE id = %s", orden).fetchone()["total"]
-                    anotar(f"Generó la orden de cobro Nº {orden} de {p['nombre']} por {cordobas(total)}")
-            if not orden:
-                flash("No hay tratamientos sin orden de cobro.", "error")
-                return redirect(url_for("tratamientos", pid=pid))
-            return redirect(url_for("orden", oid=orden))
-        elif rol == "facultad" and accion == "pago":
-            o = sql("SELECT * FROM resumen_ordenes WHERE id = %s AND paciente_id = %s AND anulado_en IS NULL",
-                    request.form.get("orden", type=int), pid).fetchone()
-            if not o:
-                flash("Elija la orden de cobro que se paga.", "error")
-            else:
-                registrar_pago(o, p, monto(request.form.get("monto")))
         return redirect(url_for("tratamientos", pid=pid))
-    ordenes = sql("SELECT *, to_char(creado_en AT TIME ZONE 'America/Managua', 'DD/MM/YYYY') AS creada"
-                  " FROM resumen_ordenes WHERE paciente_id = %s ORDER BY id", pid).fetchall()
     return render_template(
         "tratamientos-del-paciente.html", **comun(), p=p, nombre_de=nombre_de, plan=plan_de(pid), cuenta=cuenta_de(pid),
-        fases=FASES, superficies=SUPERFICIES, metodos=METODOS_PAGO, avance=avance_de(pid), ordenes=ordenes,
-        por_pagar=[o for o in ordenes if o["estado"] in ("pendiente", "abonada")],
-        sin_orden=sql("SELECT count(*) AS n FROM tratamientos WHERE paciente_id = %s AND orden_id IS NULL",
-                      pid).fetchone()["n"],
-        recibos=recibos_de(paciente_id=pid), dientes=ARRIBA + ABAJO + TEMPORALES_ARRIBA + TEMPORALES_ABAJO,
+        fases=FASES, superficies=SUPERFICIES, avance=avance_de(pid),
+        dientes=ARRIBA + ABAJO + TEMPORALES_ARRIBA + TEMPORALES_ABAJO,
         citas_hechas=sql(CITAS + " WHERE c.paciente_id = %s AND c.estado IN ('confirmada', 'atendida')"
                          " AND c.inicio <= now() ORDER BY c.inicio DESC", pid).fetchall(),
         tarifario=sql("SELECT * FROM tarifario WHERE activo ORDER BY nombre").fetchall())
 
 
-@app.route("/ordenes/<int:oid>", methods=["GET", "POST"])
-def orden(oid):
-    """Orden de cobro para caja (RF16): numero, tratamientos con su precio y total. Se imprime o se muestra en
-    pantalla; la Facultad registra los pagos (recibos) o la anula si se hizo por error."""
-    o = sql("SELECT * FROM resumen_ordenes WHERE id = %s", oid).fetchone()
-    p = o and paciente(o["paciente_id"])
-    if not p:
-        return redirect(url_for("pacientes"))
-    _, _, rol = quien()
-    if request.method == "POST" and rol == "facultad" and not o["anulado_en"]:
+def documento(tid):
+    """Nº del comprobante de práctica de un tratamiento, como los de caja: C0000123."""
+    return f"C{tid:07d}"
+
+app.jinja_env.filters["documento"] = documento
+
+def periodo_de(estudiante_id, fecha):
+    """'Período 2 Año 2026' del comprobante, del grupo más reciente del estudiante (periodo 2026-II); sin grupo,
+    solo el año."""
+    k = sql("SELECT k.periodo FROM inscripciones i JOIN clases k ON k.id = i.clase_id WHERE i.estudiante_id = %s"
+            " ORDER BY k.periodo DESC LIMIT 1", estudiante_id).fetchone()
+    if not k:
+        return f"Año {fecha:%Y}"
+    anio, romano = k["periodo"].split("-")
+    return f"Período {('I', 'II', 'III').index(romano) + 1} Año {anio}"
+
+
+@app.route("/comprobantes/<int:tid>")
+def comprobante(tid):
+    """Comprobante de práctica odontológica de un tratamiento realizado, como el que imprime caja. Va a la cuenta
+    del estudiante que lo realizó; lo ven ese estudiante, sus profesores, la Facultad y quien ve al paciente."""
+    yo, _, rol = quien()
+    t = sql("SELECT t.*, a.nombre, a.codigo, c.estudiante_id, c.inicio, p.nombre AS paciente, p.expediente"
+            " FROM tratamientos t JOIN tarifario a ON a.id = t.tarifario_id JOIN citas c ON c.id = t.cita_id"
+            " JOIN pacientes p ON p.id = t.paciente_id WHERE t.id = %s", tid).fetchone()
+    if not t or not (rol == "facultad" or t["estudiante_id"] == yo or paciente(t["paciente_id"])
+                     or (rol == "profesor" and es_profesor_de(yo, t["estudiante_id"]))):
+        return redirect(url_for("menu"))
+    return render_template(
+        "comprobante.html", **comun(), t=t, estudiante=cuentas()[t["estudiante_id"]],
+        concepto=f"Clínicas {periodo_de(t['estudiante_id'], t['inicio'].astimezone(MANAGUA))}",
+        creado=t["inicio"].astimezone(MANAGUA).strftime("%d/%m/%Y %H:%M"),
+        impreso=datetime.now(MANAGUA).strftime("%d/%m/%Y %H:%M"),
+        pendientes=sql("SELECT a.nombre, t.diente, t.precio - t.descuento_monto AS monto FROM tratamientos t"
+                       " JOIN tarifario a ON a.id = t.tarifario_id WHERE t.paciente_id = %s AND t.cita_id IS NULL"
+                       " ORDER BY t.id", t["paciente_id"]).fetchall())
+
+
+def estudiantes_visibles():
+    """(id, nombre) de los estudiantes que el usuario puede revisar: el profesor, los de sus grupos; la Facultad,
+    todos."""
+    yo, _, rol = quien()
+    return [(e["id"], e["nombre"]) for e in sql(
+        "SELECT id, nombre FROM cuentas WHERE rol = 'estudiante' AND (%s OR es_profesor_de(%s, id)) ORDER BY nombre",
+        rol == "facultad", yo).fetchall()]
+
+def fecha_o_nada(texto):
+    """'2026-10-28' si es una fecha; None si no."""
+    try:
+        return datetime.strptime(texto or "", "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        return None
+
+def registrar_abono(estudiante_id):
+    """La Facultad registra un pago en caja (ROC) a la cuenta del estudiante, con la foto del recibo si la hay.
+    El pago puede dejar saldo a favor, como en el estado de cuenta de Cartera."""
+    numero = request.form.get("numero", "").strip()
+    metodo = request.form.get("metodo", "efectivo")
+    referencia = request.form.get("referencia", "").strip() or None
+    m = monto(request.form.get("monto"))
+    archivo = request.files.get("foto")
+    imagen = foto_jpeg(archivo) if archivo and archivo.filename else None
+    if m is None or m <= 0:
+        flash("Escriba el monto del pago.", "error")
+    elif not numero or len(numero) > RECIBO_MAXIMO:
+        flash(f"Escriba el número del recibo oficial de caja (hasta {RECIBO_MAXIMO} caracteres).", "error")
+    elif metodo not in METODOS_PAGO or (metodo != "efectivo" and not referencia):
+        flash("Elija cómo pagó y, si no fue en efectivo, el número de la transferencia o del voucher.", "error")
+    elif archivo and archivo.filename and not imagen:
+        flash("La foto del recibo tiene que ser JPG o PNG de hasta 5 MB.", "error")
+    elif sql("SELECT 1 FROM abonos WHERE numero = %s", numero).fetchone():
+        flash("Ya hay un pago con ese número de recibo.", "error")
+    else:
+        sql("INSERT INTO abonos (estudiante_id, numero, monto, metodo_pago, referencia, url, registrado_por_id)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)", estudiante_id, numero, m, metodo, referencia,
+            guardar_archivo("recibos", imagen) if imagen else None, quien()[0])
+        anotar(f"Registró el pago {numero} de {cordobas(m)} a la cuenta de {nombre_de(estudiante_id)}")
+        flash(f"Pago de {cordobas(m)} registrado.", "ok")
+
+
+@app.route("/estado-de-cuenta", methods=["GET", "POST"])
+def estado_de_cuenta():
+    """Estado de cuenta del estudiante, como el de Cartera y Cobro: una nota de débito por cada práctica realizada
+    y cada material entregado, los pagos en caja (ROC) y el saldo después de cada movimiento. El estudiante ve el
+    suyo; el profesor, el de sus estudiantes; la Facultad, el de todos, y registra y anula los pagos."""
+    yo, _, rol = quien()
+    estudiantes = [] if rol == "estudiante" else estudiantes_visibles()
+    elegido = yo if rol == "estudiante" else request.args.get("estudiante", type=int)
+    if rol != "estudiante" and elegido not in dict(estudiantes):
+        elegido = None
+    desde, hasta = fecha_o_nada(request.args.get("desde")), fecha_o_nada(request.args.get("hasta"))
+    filtro = {k: v for k, v in (("estudiante", elegido if rol != "estudiante" else None), ("desde", desde),
+                                ("hasta", hasta)) if v}
+    if request.method == "POST" and rol == "facultad" and elegido:
         if request.form.get("accion") == "anular":
-            if o["pagado"] > 0:
-                flash("La orden ya tiene pagos: anule primero sus recibos.", "error")
-            else:
-                with bd().transaction():  # sus tratamientos quedan libres para otra orden
-                    sql("UPDATE tratamientos SET orden_id = NULL WHERE orden_id = %s", oid)
-                    sql("UPDATE ordenes SET anulado_en = now() WHERE id = %s", oid)
-                    anotar(f"Anuló la orden de cobro Nº {oid} de {p['nombre']}")
-                flash(f"Orden Nº {oid} anulada; sus tratamientos pueden ir en otra orden.", "ok")
-        else:  # cobrar: un pago por lo que falta, o por el monto que se escriba
-            registrar_pago(o, p, monto(request.form.get("monto")) if request.form.get("monto") else o["saldo"])
-        return redirect(url_for("orden", oid=oid))
-    o["creada_texto"] = o["creado_en"].astimezone(MANAGUA).strftime("%d/%m/%Y %H:%M")
-    return render_template("orden-de-cobro.html", **comun(), o=o, p=p, nombre_de=nombre_de, metodos=METODOS_PAGO,
-                           recibos=sql("SELECT *, to_char(pagado_en AT TIME ZONE 'America/Managua', 'DD/MM/YYYY HH24:MI')"
-                                       " AS cuando FROM recibos WHERE orden_id = %s ORDER BY id", oid).fetchall(),
-                           creo=nombre_de(sql("SELECT creado_por_id FROM ordenes WHERE id = %s",
-                                              oid).fetchone()["creado_por_id"]),
-                           lineas=sql("SELECT t.*, a.nombre, a.codigo FROM tratamientos t JOIN tarifario a"
-                                      " ON a.id = t.tarifario_id WHERE t.orden_id = %s ORDER BY t.id", oid).fetchall())
+            a = sql("UPDATE abonos SET anulado_en = now() WHERE id = %s AND estudiante_id = %s AND anulado_en IS NULL"
+                    " RETURNING numero, monto", request.form.get("id", type=int), elegido).fetchone()
+            if a:
+                anotar(f"Anuló el pago {a['numero']} de {cordobas(a['monto'])} de la cuenta de {nombre_de(elegido)}")
+                flash(f"Pago {a['numero']} anulado.", "ok")
+        else:
+            registrar_abono(elegido)
+        return redirect(url_for("estado_de_cuenta", **filtro))
+    movimientos, inicio = [], Decimal(0)
+    if elegido:
+        if desde:
+            inicio = sql("SELECT coalesce(sum(debito - credito), 0) AS s FROM movimientos_de_cuenta WHERE estudiante_id = %s"
+                         " AND (fecha AT TIME ZONE 'America/Managua')::date < %s::date", elegido, desde).fetchone()["s"]
+        movimientos = sql(
+            "SELECT * FROM (SELECT *, to_char(fecha AT TIME ZONE 'America/Managua', 'YYYY-MM-DD') AS dia,"
+            " sum(debito - credito) OVER (ORDER BY fecha, documento ROWS UNBOUNDED PRECEDING) AS saldo"
+            " FROM movimientos_de_cuenta WHERE estudiante_id = %s) m"
+            " WHERE (%s::date IS NULL OR dia::date >= %s::date) AND (%s::date IS NULL OR dia::date <= %s::date)"
+            " ORDER BY fecha, documento", elegido, desde, desde, hasta, hasta).fetchall()
+    return render_template(
+        "estado-de-cuenta.html", **comun(), estudiantes=estudiantes, elegido=elegido, desde=desde, hasta=hasta,
+        filtro=filtro, movimientos=movimientos, inicio=inicio, metodos=METODOS_PAGO, recibo_maximo=RECIBO_MAXIMO,
+        estudiante=cuentas().get(elegido), hoy=hoy(),
+        debitos=sum(m["debito"] for m in movimientos), creditos=sum(m["credito"] for m in movimientos),
+        saldo=movimientos[-1]["saldo"] if movimientos else inicio,
+        fotos={a["id"] for a in sql("SELECT id FROM abonos WHERE estudiante_id = %s AND url IS NOT NULL",
+                                    elegido).fetchall()} if elegido else set())
+
+
+@app.route("/estado-de-cuenta/recibos/<int:aid>.jpg")
+def abono_foto(aid):
+    # El estudiante ve solo los suyos; el profesor, los de sus estudiantes; la Facultad, todos
+    yo, _, rol = quien()
+    a = sql("SELECT url FROM abonos WHERE id = %s AND url IS NOT NULL AND CASE %s WHEN 'estudiante' THEN"
+            " estudiante_id = %s WHEN 'profesor' THEN es_profesor_de(%s, estudiante_id) ELSE true END",
+            aid, rol, yo, yo).fetchone()
+    if not a:
+        return redirect(url_for("estado_de_cuenta"))
+    return ver_archivo(a["url"])
 
 
 @app.route("/tarifario", methods=["GET", "POST"])
@@ -2170,7 +2358,7 @@ TIPOS_MOVIMIENTO = {"entrada": "Entrada", "salida": "Salida", "ajuste": "Ajuste"
 
 def existencias():
     """Los materiales con la cantidad en bodega, que la base calcula de los movimientos (vista existencias)."""
-    return sql("SELECT e.*, m.activo, e.reponer AS bajo FROM existencias e JOIN materiales m ON m.id = e.id"
+    return sql("SELECT e.*, m.activo, m.precio, e.reponer AS bajo FROM existencias e JOIN materiales m ON m.id = e.id"
                " ORDER BY e.reponer DESC, e.nombre").fetchall()
 
 def hay_de(material_id):
@@ -2191,14 +2379,17 @@ def inventario():
         if accion == "agregar":
             nombre, unidad = (request.form.get(c, "").strip() for c in ("nombre", "unidad"))
             minimo = request.form.get("minimo", type=int)
+            precio = monto(request.form.get("precio") or "0")
             if not nombre or cantidad is None or minimo is None or cantidad < 0 or minimo < 0:
                 flash("Escriba el material, cuántos hay y el mínimo para avisar.", "error")
+            elif precio is None:
+                flash("Escriba el precio de venta al estudiante (0 si no se cobra).", "error")
             elif sql("SELECT 1 FROM materiales WHERE lower(nombre) = lower(%s)", nombre).fetchone():
                 flash("Ese material ya está en el inventario.", "error")
             else:
                 with bd().transaction():
-                    mid = sql("INSERT INTO materiales (nombre, unidad, minimo) VALUES (%s, %s, %s) RETURNING id",
-                              nombre, unidad or "unidad", minimo).fetchone()["id"]
+                    mid = sql("INSERT INTO materiales (nombre, unidad, minimo, precio) VALUES (%s, %s, %s, %s)"
+                              " RETURNING id", nombre, unidad or "unidad", minimo, precio).fetchone()["id"]
                     if cantidad:  # lo que ya hay entra como el primer movimiento
                         sql("INSERT INTO movimientos_inventario (material_id, tipo, cantidad, responsable_id)"
                             " VALUES (%s, 'entrada', %s, %s)", mid, cantidad, yo)
@@ -2218,6 +2409,15 @@ def inventario():
                 quedan = hay_de(mid)
                 anotar(f"{TIPOS_MOVIMIENTO[accion]} de {cantidad} {m['unidad']} de {m['nombre']}; quedan {quedan}")
                 flash(f"{m['nombre']}: quedan {quedan} {m['unidad']}.", "ok")
+        elif accion == "precio":  # lo ya entregado conserva el precio de ese día
+            precio = monto(request.form.get("precio"))
+            m = precio is not None and sql("UPDATE materiales SET precio = %s WHERE id = %s RETURNING nombre",
+                                           precio, request.form.get("id", type=int)).fetchone()
+            if m:
+                anotar(f"Puso el precio de {m['nombre']} en {cordobas(precio)}")
+                flash(f"{m['nombre']}: {cordobas(precio)} por unidad.", "ok")
+            else:
+                flash("Escriba el precio (0 si no se cobra).", "error")
         elif accion in ("entregar", "rechazar"):
             atender_solicitud(request.form.get("id", type=int), accion)
         return redirect(url_for("inventario"))
@@ -2256,7 +2456,9 @@ def atender_solicitud(sid, accion):
         flash(f"No hay suficiente {s['nombre']} para entregar lo pedido.", "error")
         return
     with bd().transaction():
-        sql("UPDATE solicitudes SET estado = 'aprobada', atendida_por_id = %s WHERE id = %s", yo, sid)
+        # Se entrega al precio de hoy y se carga a la cuenta del estudiante (estado de cuenta)
+        sql("UPDATE solicitudes s SET estado = 'aprobada', atendida_por_id = %s, precio = m.precio FROM materiales m"
+            " WHERE s.id = %s AND m.id = s.material_id", yo, sid)
         sql("INSERT INTO movimientos_inventario (material_id, solicitud_id, tipo, cantidad, responsable_id)"
             " VALUES (%s, %s, 'salida', %s, %s)", s["material_id"], sid, s["cantidad"], yo)
         quedan = hay_de(s["material_id"])
@@ -2500,11 +2702,18 @@ def clase(kid):
     subgrupos = sql("SELECT s.*, p.nombre AS profesor, (SELECT count(*) FROM inscripciones i WHERE i.subgrupo_id = s.id)"
                     " AS estudiantes FROM subgrupos s JOIN cuentas p ON p.id = s.profesor_id WHERE s.clase_id = %s"
                     " ORDER BY s.nombre", kid).fetchall()
-    estudiantes = sql("SELECT e.id, e.cif, e.nombre, e.correo, e.anio, e.activa, i.subgrupo_id FROM inscripciones i"
+    estudiantes = sql("SELECT e.id, e.cif, e.nombre, e.correo, e.anio, e.activa, i.subgrupo_id, i.sala_id FROM inscripciones i"
                       " JOIN cuentas e ON e.id = i.estudiante_id WHERE i.clase_id = %s ORDER BY e.nombre", kid).fetchall()
+    salas = sql("SELECT id, nombre FROM salas ORDER BY id").fetchall()
     accion = request.form.get("accion")
-    if request.method == "POST" and rol == "facultad" and accion in ("subgrupo", "quitar_subgrupo", "repartir"):
-        if accion == "subgrupo":
+    if request.method == "POST" and rol == "facultad" and accion in ("subgrupo", "quitar_subgrupo", "repartir", "area"):
+        if accion == "area":  # la asignatura clínica: qué tratamientos van en su formato de requisitos
+            area = request.form.get("area", "")
+            if area in ("", *AREAS):
+                sql("UPDATE clases SET area = %s WHERE id = %s", area, kid)
+                anotar(f"Puso el área clínica del grupo {k['nombre']} ({k['periodo']}): {area or 'todas'}")
+                flash("Área clínica guardada.", "ok")
+        elif accion == "subgrupo":
             nombre, profesor = request.form.get("nombre", "").strip(), request.form.get("profesor", type=int)
             if not nombre or len(nombre) > NOMBRE_MAXIMO or not sql(
                     "SELECT 1 FROM cuentas WHERE id = %s AND rol = 'profesor' AND activa", profesor).fetchone():
@@ -2526,6 +2735,11 @@ def clase(kid):
             # Solo los estudiantes que vienen en el formulario; vacio = sin subgrupo
             cambios = [(e, request.form.get(f"sub_{e['id']}", type=int)) for e in estudiantes if f"sub_{e['id']}" in request.form]
             cambios = [(e, nuevo) for e, nuevo in cambios if nuevo != e["subgrupo_id"] and (nuevo is None or nuevo in validos)]
+            # y la unidad dental de cada uno en este grupo (va en su formato de requisitos)
+            unidades = {s["id"]: s["nombre"] for s in salas}
+            salas_nuevas = [(e, request.form.get(f"sala_{e['id']}", type=int)) for e in estudiantes
+                            if f"sala_{e['id']}" in request.form]
+            salas_nuevas = [(e, n) for e, n in salas_nuevas if n != e["sala_id"] and (n is None or n in unidades)]
             with bd().transaction():
                 for e, nuevo in cambios:
                     sql("UPDATE inscripciones SET subgrupo_id = %s WHERE estudiante_id = %s AND clase_id = %s",
@@ -2533,7 +2747,14 @@ def clase(kid):
                 if cambios:
                     anotar(f"Repartió en subgrupos a los estudiantes del grupo {k['nombre']} ({k['periodo']}): "
                            + ", ".join(f"{e['nombre']} en {validos[n] if n else 'ninguno'}" for e, n in cambios))
-            flash(f"Subgrupos guardados ({len(cambios)} {'cambio' if len(cambios) == 1 else 'cambios'}).", "ok")
+                for e, nueva in salas_nuevas:
+                    sql("UPDATE inscripciones SET sala_id = %s WHERE estudiante_id = %s AND clase_id = %s",
+                        nueva, e["id"], kid)
+                if salas_nuevas:
+                    anotar(f"Asignó unidades dentales en el grupo {k['nombre']} ({k['periodo']}): "
+                           + ", ".join(f"{e['nombre']} en {unidades[n] if n else 'ninguna'}" for e, n in salas_nuevas))
+            n = len(cambios) + len(salas_nuevas)
+            flash(f"Estudiantes guardados ({n} {'cambio' if n == 1 else 'cambios'}).", "ok")
         return redirect(url_for("clase", kid=kid))
     if request.method == "POST" and k["profesor_id"] == yo:
         cuantos, dias = request.form.get("cantidad", type=int), request.form.get("dias", type=int)
@@ -2555,8 +2776,72 @@ def clase(kid):
             c["qr"] = qr(c["direccion"])
     return render_template("detalle-de-clase.html", **comun(), k=k, codigos=codigos, codigos_maximo=CODIGOS_MAXIMO,
                            dias_maximo=DIAS_MAXIMO, es_suya=k["profesor_id"] == yo, estudiantes=estudiantes,
-                           subgrupos=subgrupos, nombre_maximo=NOMBRE_MAXIMO, profesores=sql(
+                           subgrupos=subgrupos, nombre_maximo=NOMBRE_MAXIMO, salas=salas, areas=AREAS, profesores=sql(
                                "SELECT id, nombre FROM cuentas WHERE rol = 'profesor' AND activa ORDER BY nombre").fetchall())
+
+
+CORTES = {1: "Primer corte", 2: "Segundo corte", 3: "Tercer corte"}
+
+
+@app.route("/grupos/<int:kid>/evaluacion/<int:eid>", methods=["GET", "POST"])
+def evaluacion(kid, eid):
+    """Evaluación académica del estudiante en el grupo (la bitácora de evaluación académica en papel): en cada uno
+    de los 3 cortes, el requisito o entregable, la fecha en que lo cumplió, la nota y la firma del docente, más las
+    observaciones. La llena y firma el profesor del grupo o del subgrupo; el estudiante y la Facultad la ven."""
+    yo, _, rol = quien()
+    k = sql(CLASES + " WHERE k.id = %s", kid).fetchone()
+    i = k and sql("SELECT i.*, s.nombre AS subgrupo, sp.nombre AS profesor_subgrupo FROM inscripciones i"
+                  " LEFT JOIN subgrupos s ON s.id = i.subgrupo_id LEFT JOIN cuentas sp ON sp.id = s.profesor_id"
+                  " WHERE i.clase_id = %s AND i.estudiante_id = %s", kid, eid).fetchone()
+    es_suyo = bool(i) and rol == "profesor" and bool(sql("SELECT 1 FROM clases k WHERE k.id = %s AND " + DEL_PROFESOR,
+                                                        kid, yo, yo).fetchone())
+    if not i or not (es_suyo or rol == "facultad" or eid == yo):
+        return redirect(url_for("menu"))
+    aqui = url_for("evaluacion", kid=kid, eid=eid)
+    if request.method == "POST" and es_suyo:
+        accion, n = request.form.get("accion"), request.form.get("corte", type=int)
+        quien_es = f"{nombre_de(eid)} en {k['nombre']} ({k['periodo']})"
+        if accion == "observaciones":
+            texto = request.form.get("observaciones", "").strip()[:OBSERVACIONES_MAXIMO]
+            sql("UPDATE inscripciones SET observaciones = %s WHERE clase_id = %s AND estudiante_id = %s", texto, kid, eid)
+            anotar(f"Anotó las observaciones de la evaluación de {quien_es}")
+            flash("Observaciones guardadas.", "ok")
+        elif n not in CORTES:
+            flash("Elija el corte.", "error")
+        elif accion == "corte":
+            requisito = request.form.get("requisito", "").strip()[:OBSERVACIONES_MAXIMO]
+            texto_nota, fecha = request.form.get("nota", "").strip(), request.form.get("cumplido_en", "")
+            nota = monto(texto_nota) if texto_nota else None
+            if (texto_nota and (nota is None or nota > 100)) or (fecha and not fecha_o_nada(fecha)):
+                flash("La nota va de 0 a 100 y la fecha se elige en el calendario.", "error")
+            # lo firmado ya no se cambia: primero se quita la firma
+            elif sql("INSERT INTO cortes (estudiante_id, clase_id, corte, requisito, cumplido_en, nota)"
+                     " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (estudiante_id, clase_id, corte) DO UPDATE SET"
+                     " requisito = excluded.requisito, cumplido_en = excluded.cumplido_en, nota = excluded.nota"
+                     " WHERE cortes.firmado_por_id IS NULL RETURNING corte",
+                     eid, kid, n, requisito, fecha or None, nota).fetchone():
+                anotar(f"Anotó el {CORTES[n].lower()} de {quien_es}" + (f": nota {nota}" if nota is not None else ""))
+                flash(f"{CORTES[n]} guardado.", "ok")
+            else:
+                flash(f"El {CORTES[n].lower()} ya está firmado: quite la firma para cambiarlo.", "error")
+        elif accion == "firmar":  # se firma lo cumplido: con su fecha y su nota
+            if sql("UPDATE cortes SET firmado_por_id = %s, firmado_en = now() WHERE estudiante_id = %s AND clase_id = %s"
+                   " AND corte = %s AND firmado_por_id IS NULL AND cumplido_en IS NOT NULL AND nota IS NOT NULL"
+                   " RETURNING corte", yo, eid, kid, n).fetchone():
+                anotar(f"Firmó el {CORTES[n].lower()} de {quien_es}")
+                flash(f"{CORTES[n]} firmado.", "ok")
+            else:
+                flash("Para firmar el corte anote primero la fecha de cumplimiento y la nota.", "error")
+        elif accion == "quitar_firma":  # solo el profesor que firmó
+            if sql("UPDATE cortes SET firmado_por_id = NULL, firmado_en = NULL WHERE estudiante_id = %s AND clase_id = %s"
+                   " AND corte = %s AND firmado_por_id = %s RETURNING corte", eid, kid, n, yo).fetchone():
+                anotar(f"Quitó su firma del {CORTES[n].lower()} de {quien_es}")
+                flash(f"{CORTES[n]} sin firma otra vez.", "ok")
+        return redirect(aqui)
+    cortes = {c["corte"]: c for c in sql("SELECT * FROM cortes WHERE estudiante_id = %s AND clase_id = %s", eid, kid)}
+    return render_template("evaluacion-academica.html", **comun(), k=k, i=i, alumno=cuentas()[eid], cortes=cortes,
+                           nombres_cortes=CORTES, editable=es_suyo, nombre_de=nombre_de,
+                           observaciones_maximo=OBSERVACIONES_MAXIMO)
 
 
 def error_de_la_base(e):
@@ -2645,103 +2930,50 @@ def registro(codigo):
                            anios=ANIOS, cif_maximo=CIF_MAXIMO, nombre_maximo=NOMBRE_MAXIMO)
 
 
-def recibos_de(estudiante_id=None, paciente_id=None):
-    """Los recibos (pagos de las órdenes de cobro) que van en la hoja de control, con su paciente y lo que se
-    pagó; de un estudiante o de un paciente. Los anulados no cuentan."""
-    return sql("SELECT r.*, to_char(r.pagado_en AT TIME ZONE 'America/Managua', 'YYYY-MM-DD') AS fecha,"
-               " p.id AS pid, p.nombre AS paciente, p.expediente,"
-               " (SELECT string_agg(a.nombre || coalesce(' del ' || t.diente, ''), ', ' ORDER BY t.id)"
-               " FROM tratamientos t JOIN tarifario a ON a.id = t.tarifario_id WHERE t.orden_id = r.orden_id) AS tratamiento"
-               " FROM recibos r JOIN ordenes o ON o.id = r.orden_id JOIN pacientes p ON p.id = o.paciente_id"
-               " WHERE r.anulado_en IS NULL AND p.eliminado_en IS NULL AND (%s::int IS NULL OR r.estudiante_id = %s)"
-               " AND (%s::int IS NULL OR p.id = %s) ORDER BY r.pagado_en, r.id",
-               estudiante_id, estudiante_id, paciente_id, paciente_id).fetchall()
+REQUISITOS = ("SELECT t.id, t.verificado_por_id, a.nombre || coalesce(' del ' || t.diente, '') AS tratamiento,"
+              " p.id AS pid, p.nombre AS paciente, p.expediente, c.estudiante_id,"
+              " to_char(c.inicio AT TIME ZONE 'America/Managua', 'YYYY-MM-DD') AS fecha"
+              " FROM tratamientos t JOIN citas c ON c.id = t.cita_id JOIN tarifario a ON a.id = t.tarifario_id"
+              " JOIN pacientes p ON p.id = t.paciente_id WHERE p.eliminado_en IS NULL")
 
 
 @app.route("/control", methods=["GET", "POST"])
 def control():
-    """Hoja de control de expediente y recibos de pago. El estudiante sube cada recibo con su número, monto y foto
-    (o le pone la foto a uno que registró la Facultad); el profesor firma cada uno; al final del curso se imprime."""
+    """Formato de entrega y control de requisitos: lo que realizó el estudiante en la asignatura clínica del grupo,
+    con el paciente, su nº de expediente, el comprobante de pago, la fecha y la firma del docente. El profesor
+    firma cada tratamiento; el estudiante lo imprime al final del curso."""
     yo, _, rol = quien()
-    if request.method == "POST":
-        accion = request.form.get("accion")
-        if rol == "estudiante" and accion == "subir":
-            # Solo de una orden de un paciente suyo que todavía tiene saldo
-            o = sql("SELECT r.* FROM resumen_ordenes r JOIN pacientes p ON p.id = r.paciente_id WHERE r.id = %s"
-                    " AND p.estudiante_id = %s AND r.anulado_en IS NULL",
-                    request.form.get("orden", type=int), yo).fetchone()
-            imagen = foto_jpeg(request.files.get("foto"))
-            if not o:
-                flash("Elija la orden de cobro que se pagó.", "error")
-            elif not imagen:
-                flash("Suba la foto del recibo: JPG o PNG de hasta 5 MB, o tómela con la cámara.", "error")
-            else:
-                p = sql("SELECT * FROM pacientes WHERE id = %s", o["paciente_id"]).fetchone()
-                url = guardar_archivo("recibos", imagen)
-                if registrar_pago(o, p, monto(request.form.get("monto"))):
-                    sql("UPDATE recibos SET url = %s, estudiante_id = %s WHERE numero = %s",
-                        url, yo, request.form.get("numero", "").strip())
-                else:
-                    borrar_archivos([url])
-        elif rol == "estudiante" and accion == "foto":
-            imagen = foto_jpeg(request.files.get("foto"))
-            r = imagen and sql("UPDATE recibos SET url = %s WHERE id = %s AND estudiante_id = %s AND url IS NULL"
-                               " RETURNING numero", guardar_archivo("recibos", imagen),
-                               request.form.get("id", type=int), yo).fetchone()
-            if r:
-                anotar(f"Subió la foto del recibo {r['numero']}")
-                flash(f"Foto del recibo {r['numero']} guardada.", "ok")
-            else:
-                flash("Elija la foto del recibo: JPG o PNG de hasta 5 MB.", "error")
-        elif rol == "estudiante" and accion == "quitar":
-            # Un recibo no se borra: se anula. Lo firmado por el profesor ya no se anula
-            r = sql("UPDATE recibos SET anulado_en = now() WHERE id = %s AND estudiante_id = %s AND firmado_por_id IS NULL"
-                    " AND anulado_en IS NULL RETURNING numero", request.form.get("id", type=int), yo).fetchone()
-            if r:
-                anotar(f"Anuló el recibo {r['numero']} de su hoja de control")
-                flash(f"Recibo {r['numero']} anulado.", "ok")
-        elif rol == "profesor" and accion in ("firmar", "quitar_firma"):
-            if accion == "firmar":  # solo los recibos de los estudiantes de sus clases
-                r = sql("UPDATE recibos SET firmado_por_id = %s WHERE id = %s AND firmado_por_id IS NULL"
-                        " AND es_profesor_de(%s, estudiante_id) RETURNING numero, estudiante_id",
-                        yo, request.form.get("id", type=int), yo).fetchone()
-            else:  # solo el profesor que firmó puede quitar su firma
-                r = sql("UPDATE recibos SET firmado_por_id = NULL WHERE id = %s AND firmado_por_id = %s"
-                        " RETURNING numero, estudiante_id", request.form.get("id", type=int), yo).fetchone()
-            if r:
-                anotar(("Firmó" if accion == "firmar" else "Quitó su firma de")
-                       + f" el recibo {r['numero']} de {nombre_de(r['estudiante_id'])}")
-                flash(f"Recibo {r['numero']} " + ("firmado." if accion == "firmar" else "sin firma otra vez."), "ok")
-        return redirect(url_for("control", estudiante=request.args.get("estudiante") or None))
-    estudiantes = [(e["id"], e["nombre"]) for e in sql(
-        "SELECT id, nombre FROM cuentas WHERE rol = 'estudiante' AND (%s OR es_profesor_de(%s, id)) ORDER BY nombre",
-        rol == "facultad", yo).fetchall()]
+    estudiantes = [] if rol == "estudiante" else estudiantes_visibles()
     elegido = yo if rol == "estudiante" else request.args.get("estudiante", type=int)
     if rol != "estudiante" and elegido not in dict(estudiantes):
         elegido = None
-    ordenes = []  # las órdenes de sus pacientes con saldo, para elegir a cuál corresponde el recibo
-    if rol == "estudiante":
-        ordenes = sql("SELECT r.*, p.nombre AS paciente FROM resumen_ordenes r JOIN pacientes p ON p.id = r.paciente_id"
-                      " WHERE p.estudiante_id = %s AND r.anulado_en IS NULL AND r.saldo > 0 AND p.eliminado_en IS NULL"
-                      " ORDER BY p.nombre, r.id", yo).fetchall()
-    recibos = recibos_de(estudiante_id=elegido)
-    if rol == "profesor":  # sin elegir estudiante, los recibos de todos los de sus clases
-        recibos = [r for r in recibos if r["estudiante_id"] in dict(estudiantes)]
-    return render_template("hoja-de-control.html", **comun(), recibos=recibos, elegido=elegido, metodos=METODOS_PAGO,
-                           estudiantes=estudiantes, ordenes=ordenes, hoy=hoy(), nombre_de=nombre_de,
-                           recibo_maximo=RECIBO_MAXIMO)
-
-
-@app.route("/control/recibos/<int:rid>.jpg")
-def recibo_foto(rid):
-    # El estudiante ve solo sus recibos; el profesor, los de sus clases; la Facultad, todos
-    yo, _, rol = quien()
-    r = sql("SELECT url FROM recibos WHERE id = %s AND url IS NOT NULL AND CASE %s WHEN 'estudiante' THEN"
-            " estudiante_id = %s WHEN 'profesor' THEN es_profesor_de(%s, estudiante_id) ELSE true END",
-            rid, rol, yo, yo).fetchone()
-    if not r:
-        return redirect(url_for("control"))
-    return ver_archivo(r["url"])
+    grupos = clases_de(elegido) if elegido else []
+    grupo = next((k for k in grupos if k["id"] == request.args.get("grupo", type=int)), grupos[0] if grupos else None)
+    filtro = {k: v for k, v in (("estudiante", elegido if rol != "estudiante" else None),
+                                ("grupo", grupo and grupo["id"])) if v}
+    if request.method == "POST" and rol == "profesor":
+        accion, tid, t = request.form.get("accion"), request.form.get("id", type=int), None
+        if accion == "firmar":  # solo lo que realizaron los estudiantes de sus grupos
+            t = sql("UPDATE tratamientos t SET verificado_por_id = %s FROM citas c WHERE t.id = %s AND c.id = t.cita_id"
+                    " AND t.verificado_por_id IS NULL AND es_profesor_de(%s, c.estudiante_id)"
+                    " RETURNING t.id, c.estudiante_id", yo, tid, yo).fetchone()
+        elif accion == "quitar_firma":  # solo el profesor que firmó puede quitar su firma
+            t = sql("UPDATE tratamientos t SET verificado_por_id = NULL FROM citas c WHERE t.id = %s AND c.id = t.cita_id"
+                    " AND t.verificado_por_id = %s RETURNING t.id, c.estudiante_id", tid, yo).fetchone()
+        if t:
+            anotar(("Firmó" if accion == "firmar" else "Quitó su firma de")
+                   + f" el requisito {documento(t['id'])} de {nombre_de(t['estudiante_id'])}")
+            flash(f"Requisito {documento(t['id'])} " + ("firmado." if accion == "firmar" else "sin firma otra vez."), "ok")
+        return redirect(url_for("control", **filtro))
+    # La asignatura clínica del grupo es un área del tarifario: entran los tratamientos de esa área
+    area = grupo["area"] if grupo else ""
+    filas = sql(REQUISITOS + " AND (%s::int IS NULL OR c.estudiante_id = %s) AND (%s = '' OR a.area = %s)"
+                " ORDER BY c.inicio, t.id", elegido, elegido, area, area).fetchall()
+    if rol == "profesor" and not elegido:  # sin elegir estudiante, los de todos los de sus grupos
+        filas = [f for f in filas if f["estudiante_id"] in dict(estudiantes)]
+    return render_template("hoja-de-control.html", **comun(), filas=filas, elegido=elegido, estudiantes=estudiantes,
+                           grupos=grupos, grupo=grupo, hoy=hoy(), nombre_de=nombre_de, dias=DIAS,
+                           alumno=cuentas().get(elegido), turnos=turnos_de(elegido) if elegido else [])
 
 
 @app.route("/comentarios")
@@ -2909,46 +3141,60 @@ def expediente_pdf(pid):
     linea(f"Revisión del profesor: {REVISIONES[p['odonto_revision']]}"
           + (f" ({nombre_de(p['odonto_revisor_id'])})" if p["odonto_revision"] in ("aprobada", "devuelta") else ""),
           "Helvetica", 10)
-    dientes = {f["diente"]: f for f in sql("SELECT * FROM dientes WHERE paciente_id = %s", pid)}
-    caras = caras_de(pid)
-    hallazgos = [d for d in sorted(DIENTES) if d in caras or (d in dientes and dientes[d]["estado"] != "sano")]
+    dientes, caras = dientes_de(pid), caras_de(pid)
+    cpo = cpo_de(dientes, caras)
+    linea(f"Índice CPO-D: C = {cpo['c']} · P = {cpo['p']} · O = {cpo['o']} · CPO = {cpo['cpo']}", "Helvetica", 10)
+    hallazgos = [d for d in sorted(DIENTES) if d in caras or (d in dientes and (dientes[d]["estado"] != "sano"
+                                                                              or dientes[d]["abreviaturas"]))]
     for d in hallazgos:
-        f = dientes.get(d) or {"estado": "sano", "nota": ""}
-        linea(f"- Diente {d}: {resumen_del_diente(d, f['estado'], caras.get(d, {}), f['nota'])}", "Helvetica", 10)
+        f = dientes.get(d) or {"estado": "sano", "nota": "", "hecho": False, "abreviaturas": []}
+        linea(f"- Diente {d}: {resumen_del_diente(d, f['estado'], caras.get(d, {}), f['nota'], f['hecho'], f['abreviaturas'])}"
+              [:110], "Helvetica", 10)
     if not hallazgos:
         linea("Sin hallazgos anotados: todos los dientes sanos.", "Helvetica", 10)
+    if p["odonto_observaciones"]:
+        linea(f"Observaciones: {p['odonto_observaciones']}"[:110], "Helvetica", 10)
 
     y -= 10
     linea("Periodontograma", "Helvetica-Bold", 12)
     linea(f"Revisión del profesor: {REVISIONES[p['perio_revision']]}"
           + (f" ({nombre_de(p['perio_revisor_id'])})" if p["perio_revision"] in ("aprobada", "devuelta") else ""),
           "Helvetica", 10)
-    perio, indices = periodontograma_de(pid)
-    if indices:
-        linea(f"{indices['sitios']} sitios sondeados · sangrado al sondaje {indices['sangrado']} % · placa"
-              f" {indices['placa']} % · sondaje promedio {indices['sondaje']} mm · NIC promedio {indices['nic']} mm",
-              "Helvetica", 10)
-        bolsas = [f"{d} ({max(s for s in f['sondaje'] if s is not None)} mm)" for d, f in sorted(perio.items())
-                  if any(s is not None and s >= 4 for s in f["sondaje"])]
-        linea(f"Sitios con bolsa de 4 mm o más: {indices['bolsas4']}; de 6 mm o más: {indices['bolsas6']}.",
-              "Helvetica", 10)
-        for i in range(0, len(bolsas), 10):  # la hoja no corta las lineas largas: 10 dientes por linea
-            linea(("Dientes con bolsa: " if i == 0 else "") + ", ".join(bolsas[i:i + 10]), "Helvetica", 10)
-    else:
-        linea("Sin sondaje anotado.", "Helvetica", 10)
+    for examen, nombre_examen in EXAMENES.items():  # el examen inicial y, si se hizo, la reevaluación
+        perio, indices = periodontograma_de(pid, examen)
+        if not indices and examen == 2:
+            continue
+        fecha = p[f"perio_fecha_{examen}"]
+        linea(nombre_examen + (f" del {fecha:%d/%m/%Y}" if fecha else ""), "Helvetica-Bold", 10)
+        if indices:
+            linea(f"{indices['sitios']} sitios sondeados · sangrado al sondaje {indices['sangrado']} % · placa"
+                  f" {indices['placa']} % · sondaje promedio {indices['sondaje']} mm · NIC promedio {indices['nic']} mm",
+                  "Helvetica", 10)
+            bolsas = [f"{d} ({max(s for s in f['sondaje'] if s is not None)} mm)" for d, f in sorted(perio.items())
+                      if any(s is not None and s >= 4 for s in f["sondaje"])]
+            linea(f"Sitios con bolsa de 4 mm o más: {indices['bolsas4']}; de 6 mm o más: {indices['bolsas6']}.",
+                  "Helvetica", 10)
+            for i in range(0, len(bolsas), 10):  # la hoja no corta las lineas largas: 10 dientes por linea
+                linea(("Dientes con bolsa: " if i == 0 else "") + ", ".join(bolsas[i:i + 10]), "Helvetica", 10)
+        else:
+            linea("Sin sondaje anotado.", "Helvetica", 10)
+    hoja2 = p["perio_examen"] or {}
+    for clave, (nombre, _) in EXAMEN_PERIO.items():  # la hoja 2: examen periodontal
+        if hoja2.get(clave):
+            linea(f"{nombre}: {', '.join(hoja2[clave])}"[:110], "Helvetica", 10)
+    for clave, nombre in TEXTOS_PERIO.items():
+        if hoja2.get(clave):
+            linea(f"{nombre}: {hoja2[clave]}"[:110], "Helvetica", 10)
 
     y -= 10
-    linea("Tratamientos y cobros", "Helvetica-Bold", 12)
+    linea("Tratamientos", "Helvetica-Bold", 12)
     for t in plan_de(pid):
         linea(f"- {FASES[t['fase']]}: {t['nombre']}" + (f" del {t['diente']}" if t["diente"] else "") + f" · {cordobas(t['precio'] - t['descuento_monto'])} · "
-              + (f"realizado el {dmy(t['realizado'])}" if t["realizado"] else "pendiente"), "Helvetica", 10)
+              + (f"realizado el {dmy(t['realizado'])} · comprobante {documento(t['id'])}"
+                 + (f" · firmado por {nombre_de(t['verificado_por_id'])}" if t["verificado_por_id"] else "")
+                 if t["realizado"] else "pendiente"), "Helvetica", 10)
     c = cuenta_de(pid)
-    linea(f"Realizado: {cordobas(c['realizado'])} · Pagado: {cordobas(c['abonado'])} · "
-          f"Saldo pendiente: {cordobas(c['saldo'])}", "Helvetica", 10)
-    for r in recibos_de(paciente_id=pid):
-        linea(f"- Recibo {r['numero']} · {dmy(r['fecha'])} · {cordobas(r['monto'])} · "
-              + (f"firmado por {nombre_de(r['firmado_por_id'])}" if r["firmado_por_id"] else "sin firma del docente"),
-              "Helvetica", 10)
+    linea(f"Plan: {cordobas(c['plan'])} · Realizado: {cordobas(c['realizado'])}", "Helvetica", 10)
 
     y -= 14
     linea("Consentimiento informado", "Helvetica-Bold", 12)

@@ -34,11 +34,16 @@
      Facultad recibe el aviso en Inicio.</p>
   <div class="tabla">
     <table>
-      <thead><tr><th>Material</th><th class="num">Hay</th><th>Unidad</th><th class="num">Mínimo</th><th>Estado</th><th></th></tr></thead>
+      <thead><tr><th>Material</th><th class="num">Hay</th><th>Unidad</th><th class="num">Mínimo</th><th class="num">Precio</th><th>Estado</th><th></th></tr></thead>
       <tbody>
         {% for m in materiales %}
         <tr>
           <td>{{ m.nombre }}</td><td class="num">{{ m.cantidad }}</td><td>{{ m.unidad }}</td><td class="num">{{ m.minimo }}</td>
+          <td class="num">
+            <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ m.id }}">
+              <input type="number" name="precio" min="0" step="0.01" value="{{ m.precio }}" aria-label="Precio de {{ m.nombre }}" style="width: 6em">
+              <button class="btn chico" name="accion" value="precio">Guardar</button></form>
+          </td>
           <td class="{{ 'rojo' if m.bajo else 'verde' }}">{{ "Se está acabando" if m.bajo else "Suficiente" }}</td>
           <td class="acciones">
             <form method="post" class="en-linea">
@@ -51,7 +56,7 @@
           </td>
         </tr>
         {% else %}
-        <tr><td class="vacio" colspan="6"><b>El inventario está vacío</b>Agregue el primer material con el formulario de abajo.</td></tr>
+        <tr><td class="vacio" colspan="7"><b>El inventario está vacío</b>Agregue el primer material con el formulario de abajo.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -67,6 +72,9 @@
       <div class="campo"><span>Avisar con: *</span><input type="number" name="minimo" min="0" step="1" value="0" required
         aria-describedby="ayuda-minimo"></div>
       <p class="tenue" id="ayuda-minimo">Cuando queden menos de esa cantidad, se avisa que se está acabando.</p>
+      <div class="campo"><span>Precio por unidad (C$):</span><input type="number" name="precio" min="0" step="0.01" value="0"
+        aria-describedby="ayuda-precio"></div>
+      <p class="tenue" id="ayuda-precio">Lo que se carga al estado de cuenta del estudiante al entregárselo; 0 si no se cobra.</p>
       <div class="acciones"><button class="btn">Agregar</button></div>
     </fieldset>
   </form>

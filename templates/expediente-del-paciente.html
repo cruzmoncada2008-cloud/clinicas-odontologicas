@@ -30,7 +30,7 @@
       <a class="btn" href="{{ url_for('historia', pid=p.id) }}">Historia clínica</a>
       <a class="btn" href="{{ url_for('odontograma', pid=p.id) }}">Odontograma</a>
       <a class="btn" href="{{ url_for('periodontograma', pid=p.id) }}">Periodontograma</a>
-      <a class="btn" href="{{ url_for('tratamientos', pid=p.id) }}">Tratamientos y cobros ({{ avance.porcentaje }} %)</a>
+      <a class="btn" href="{{ url_for('tratamientos', pid=p.id) }}">Tratamientos ({{ avance.porcentaje }} %)</a>
       <a class="btn" href="{{ url_for('consentimiento', pid=p.id) }}">Consentimiento informado</a>
       {% if es_rol == "facultad" %}{% if not p.finalizado_en %}<a class="btn" href="{{ url_for('traspaso', pid=p.id) }}">Cambiar de estudiante</a>{% endif %}
       <a class="btn peligro" href="{{ url_for('cerrar', pid=p.id) }}">{{ "Anular el alta o eliminar" if p.finalizado_en else "Dar de alta o eliminar" }}</a>{% endif %}

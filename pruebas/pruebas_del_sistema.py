@@ -80,9 +80,9 @@ caso("Sin sesion la pagina de pacientes manda a la entrada",
      m.app.test_client().get("/pacientes").headers["Location"].endswith("/"))
 caso("La política de privacidad se ve sin entrar (la pide Meta para WhatsApp)",
      "Política de privacidad" in texto(m.app.test_client().get("/privacidad")))
-caso("La base tiene sus 26 tablas (modelo v15, extensión, caras, periodontograma y subgrupos) y sus 3 vistas",
-     uno("SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()")["n"] == 26
-     and uno("SELECT count(*) AS n FROM pg_views WHERE schemaname = current_schema()")["n"] == 3)
+caso("La base tiene sus 28 tablas (modelo v15, extensión, v16, abonos y cortes de la v17) y sus 4 vistas",
+     uno("SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()")["n"] == 28
+     and uno("SELECT count(*) AS n FROM pg_views WHERE schemaname = current_schema()")["n"] == 4)
 caso("La clave se guarda cifrada, no en texto plano", uno("SELECT clave_hash FROM cuentas LIMIT 1")["clave_hash"] != "uam2026")
 caso("Con una clave equivocada no se entra",
      m.app.test_client().post("/", data={"cif": "00000002", "clave": "otra"}).status_code == 200)
@@ -570,6 +570,30 @@ pagina = texto(gabriel.get(odonto))
 caso("Los hallazgos dicen en palabras lo de cada cara y los temporales anotados se ven",
      "Obturación en oclusal" in pagina and "Caries en oclusal" in pagina and "<details class=\"temporales\" open" in pagina)
 
+# Odontograma UAM-F0-001: inicial y de tratamiento, rojo y azul, abreviaturas, índice CPO-D y observaciones
+diente_de = lambda d: uno("SELECT estado, hecho, abreviaturas FROM dientes WHERE paciente_id = %s AND diente = %s", pid, d)  # noqa: E731
+caso("La primera aprobación deja fijo el odontograma inicial; lo cambiado después no entra",
+     paciente()["odonto_inicial"]["dientes"]["46"]["estado"] == "caries" and "36" not in paciente()["odonto_inicial"]["dientes"])
+inicial = texto(gabriel.get(odonto, query_string={"vista": "inicial"}))
+caso("El inicial se ve aparte, tal como quedó, y no se edita",
+     "tal como estaba cuando el profesor lo aprobó" in inicial and "#editar" not in inicial)
+gabriel.post(odonto, data={"accion": "diente", "diente": "12", "estado": "extraccion", "hecho": "1", "abreviaturas": ["Rr", "Zz"]})
+caso("No se anotan abreviaturas fuera del modelo de la Facultad", diente_de(12) is None)
+gabriel.post(odonto, data={"accion": "diente", "diente": "12", "estado": "extraccion", "hecho": "1", "abreviaturas": ["Rr", "Tc"]})
+gabriel.post(odonto, data={"accion": "diente", "diente": "22", "estado": "caries", "hecho": "1"})
+gabriel.post(odonto, data={"accion": "diente", "diente": "13", "estado": "pilar_puente"})
+caso("Rojo o azul: la extracción efectuada queda hecha (con sus abreviaturas); la caries siempre es necesidad",
+     diente_de(12) == {"estado": "extraccion", "hecho": True, "abreviaturas": ["Rr", "Tc"]}
+     and diente_de(22)["hecho"] is False and diente_de(13) == {"estado": "pilar_puente", "hecho": False, "abreviaturas": []})
+pagina = texto(gabriel.get(odonto))
+caso("Se ven las abreviaturas sobre el diente y el índice CPO-D de los permanentes (C 2, P 1, O 2)",
+     '<b class="abrev">Rr Tc</b>' in pagina and "Extracción efectuada" in pagina
+     and all(f"<b>{k}</b> = {v}" in pagina for k, v in (("C", 2), ("P", 1), ("O", 2), ("CPO", 5))))
+gabriel.post(odonto, data={"accion": "observaciones", "observaciones": "Paciente con higiene deficiente"})
+grace.post(odonto, data={"accion": "observaciones", "observaciones": "Ajena"})
+caso("El estudiante a cargo anota las observaciones; salen en el formato para imprimir",
+     paciente()["odonto_observaciones"] == "Paciente con higiene deficiente" and "UAM-F0-001" in texto(gabriel.get(odonto)))
+
 # Periodontograma: 6 sitios por diente; se revisa junto con el odontograma
 perio = f"/pacientes/{pid}/periodontograma"
 gabriel.post(odonto, data={"accion": "diente", "diente": "48", "estado": "ausente"})
@@ -595,7 +619,7 @@ caso("Un sondaje fuera de rango no se guarda y lo escrito no se pierde",
      and 'value="20"' in texto(mal) and "Revise el diente 16" in texto(mal))
 profe.post(perio, data={"s21_0": "5"})
 caso("El profesor ve el periodontograma pero no lo llena; otro estudiante no lo abre",
-     cuantos("periodonto") == 2 and "Guardar el periodontograma" not in texto(profe.get(perio))
+     cuantos("periodonto") == 2 and "Guardar el examen inicial" not in texto(profe.get(perio))
      and "4.3 mm" in texto(profe.get(perio)) and grace.get(perio).status_code == 302)
 base.execute("UPDATE fotos SET tipo = 'radiografia' WHERE paciente_id = %s", (pid,))
 gabriel.post(perio, data={"accion": "pedir"})
@@ -623,7 +647,30 @@ caso("El profesor aprueba el periodontograma, aparte del odontograma",
 gabriel.post(perio, data=datos_perio)
 caso("Si se cambia el periodontograma ya aprobado, hay que volver a pedir su revisión", paciente()["perio_revision"] == "")
 
-# Tarifario, tratamientos, órdenes de cobro y pagos
+# Periodontograma de la Facultad: dos exámenes con fecha, la simbología del papel y la hoja 2
+reeval = f"{perio}?examen=2"
+del_examen = lambda d, e: uno("SELECT * FROM periodonto WHERE paciente_id = %s AND diente = %s AND examen = %s", pid, d, e)  # noqa: E731
+gabriel.post(reeval, data={"s16_0": "4", "imp16": "1", "con26": "1", "fecha": "2026-11-30"})
+caso("La reevaluación se guarda aparte, con su fecha y la impactación y el contacto abierto, sin tocar el examen inicial",
+     del_examen(16, 2)["sondaje"][0] == 4 and del_examen(16, 2)["impactacion"] and del_examen(26, 2)["contacto_abierto"]
+     and del_examen(16, 1)["sondaje"][0] == 6 and str(paciente()["perio_fecha_2"]) == "2026-11-30")
+gabriel.post(reeval, data={"s16_0": "5", "fecha": "30/11"})
+caso("La fecha del examen tiene que ser una fecha", del_examen(16, 2)["sondaje"][0] == 4)
+pagina = texto(gabriel.get(reeval))
+caso("Cada examen muestra sus índices y los del otro para comparar; bajo el FDI va el número Universal (18 = 1)",
+     "Reevaluación del 30/11/2026" in pagina and "Examen inicial: sangrado" in pagina
+     and 'title="Número Universal">1<' in pagina and 'name="imp16" value="1"' in pagina)
+gabriel.post(perio, data={"accion": "hoja2", "color": "Verde"})
+caso("En la hoja 2 solo se marcan las opciones del formato", paciente()["perio_examen"] == {})
+gabriel.post(perio, data={"accion": "hoja2", "color": "Rosa", "calculo": ["Supragingival", "Subgingival"],
+                          "diagnostico": "Gingivitis inducida por placa", "pronostico": "Bueno"})
+profe.post(perio, data={"accion": "hoja2", "color": "Púrpura"})
+caso("La hoja 2 guarda encías, cálculo, diagnóstico y pronóstico; el profesor no la llena",
+     paciente()["perio_examen"] == {"color": ["Rosa"], "calculo": ["Subgingival", "Supragingival"],
+                                    "diagnostico": "Gingivitis inducida por placa", "pronostico": "Bueno"})
+caso("El expediente en PDF sale con los dos exámenes y la hoja 2", gabriel.get(f"/pacientes/{pid}/expediente.pdf").data[:4] == b"%PDF")
+
+# Tarifario, tratamientos y estado de cuenta del estudiante
 caso("Solo la Facultad lleva el tarifario",
      grace.get("/tarifario").status_code == 302 and profe.get("/tarifario").status_code == 302)
 admin.post("/tarifario", data={"accion": "agregar", "codigo": "PRO-01", "nombre": "Profilaxis", "precio": "abc"})
@@ -691,37 +738,53 @@ caso("Sin la firma del consentimiento no se marca nada como realizado (y nunca c
      uno("SELECT cita_id FROM tratamientos WHERE id = %s", de_ana)["cita_id"] is None)
 gabriel.post(f"/pacientes/{ana}/tratamientos", data={"accion": "quitar", "id": de_ana})
 caso("Lo pendiente se puede quitar del plan", cuantos("tratamientos") == 2)
-gabriel.post(trat, data={"accion": "orden"})
-caso("El estudiante no genera la orden de cobro (la generan el profesor o la Facultad)", cuantos("ordenes") == 0)
-profe.post(trat, data={"accion": "orden"})
-OID = uno("SELECT id FROM ordenes")["id"]
-caso("El profesor genera la orden con lo del plan; el total lo calcula la base",
-     uno("SELECT total, estado FROM resumen_ordenes WHERE id = %s", OID) == {"total": Decimal("1150.50"), "estado": "pendiente"}
-     and uno("SELECT count(*) AS n FROM tratamientos WHERE orden_id = %s", OID)["n"] == 2)
-gabriel.post(trat, data={"accion": "pago", "orden": OID, "monto": "100", "numero": "X-1"})
-caso("Los pagos los registra solo la Facultad (o el estudiante con la foto del recibo)", cuantos("recibos") == 0)
-admin.post(trat, data={"accion": "pago", "orden": OID, "monto": "0", "numero": "R-1"})
-admin.post(trat, data={"accion": "pago", "orden": OID, "monto": "5000", "numero": "R-1"})
-admin.post(trat, data={"accion": "pago", "orden": OID, "monto": "500", "numero": "R-1", "metodo": "transferencia"})
-caso("Un pago tiene monto, no pasa del saldo y, si no es en efectivo, lleva referencia", cuantos("recibos") == 0)
-try:
-    base.execute("INSERT INTO recibos (orden_id, numero, monto, metodo_pago) VALUES (%s, 'X', 5000, 'efectivo')", (OID,))
-    de_mas = True
-except psycopg.errors.RaiseException:
-    de_mas = False
-caso("Ni directo en la base se paga más de lo que se debe", not de_mas)
-admin.post(trat, data={"accion": "pago", "orden": OID, "monto": "500", "numero": "R-500"})
-cobros = texto(gabriel.get(trat))
-caso("El plan suma todo y el saldo es lo realizado menos lo pagado",
-     cuantos("recibos") == 1 and "C$ 1,150.50" in cobros and "C$ 300.50" in cobros
-     and uno("SELECT estado FROM resumen_ordenes WHERE id = %s", OID)["estado"] == "abonada")
+cuenta_de = f"/estado-de-cuenta?estudiante={GABRIEL}"
+saldo_de = lambda e: uno("SELECT coalesce(sum(debito - credito), 0) AS s FROM movimientos_de_cuenta"  # noqa: E731
+                         " WHERE estudiante_id = %s", e)["s"]
+caso("Lo realizado se carga a la cuenta del estudiante que lo hizo, con su comprobante C",
+     saldo_de(GABRIEL) == Decimal("800.50")
+     and uno("SELECT tipo, documento FROM movimientos_de_cuenta WHERE tratamiento_id = %s", hecho)
+     == {"tipo": "N/D", "documento": m.documento(hecho)})
+cuenta = texto(gabriel.get("/estado-de-cuenta"))
+caso("El estudiante ve su estado de cuenta: CIF, la nota de débito con el paciente y el saldo",
+     all(t in cuenta for t in ("00000005", m.documento(hecho), "Práctica clínica al paciente", "C$ 800.50", "Saldo de inicio")))
+caso("Otro estudiante no ve esa cuenta aunque la pida", m.documento(hecho) not in texto(grace.get(cuenta_de)))
+caso("El profesor ve la cuenta de su estudiante", m.documento(hecho) in texto(profe.get(cuenta_de)))
+comprobante = texto(gabriel.get(f"/comprobantes/{hecho}"))
+caso("El comprobante de práctica sale como el de caja: Doc #, concepto, CIF, paciente y total",
+     all(t in comprobante for t in (m.documento(hecho), "Clínicas Período 2 Año 2026", "00000005", "Luis Pérez",
+                                    "C$ 800.50", "Facturaciones pendientes"))
+     and grace.get(f"/comprobantes/{hecho}").status_code == 302)
+gabriel.post(cuenta_de, data={"accion": "pago", "monto": "100", "numero": "X-1"})
+caso("Los pagos en caja los registra solo la Facultad", cuantos("abonos") == 0)
+admin.post(cuenta_de, data={"accion": "pago", "monto": "0", "numero": "R-1"})
+admin.post(cuenta_de, data={"accion": "pago", "monto": "500", "numero": ""})
+admin.post(cuenta_de, data={"accion": "pago", "monto": "500", "numero": "R-1", "metodo": "transferencia"})
+admin.post(cuenta_de, data={"accion": "pago", "monto": "500", "numero": "R-1", "foto": (io.BytesIO(b"no"), "r.jpg")})
+caso("Un pago tiene monto y número; si no es en efectivo, referencia; la foto, si va, es una imagen",
+     cuantos("abonos") == 0)
+admin.post(cuenta_de, data={"accion": "pago", "monto": "500", "numero": "R-500"})
+admin.post(cuenta_de, data={"accion": "pago", "monto": "1", "numero": "R-500"})
+caso("El pago abona al saldo del estudiante y el número de recibo no se repite",
+     cuantos("abonos") == 1 and saldo_de(GABRIEL) == Decimal("300.50") and "C$ 300.50" in texto(gabriel.get("/estado-de-cuenta")))
+admin.post(cuenta_de, data={"accion": "pago", "monto": "900", "numero": "R-900"})
+caso("Como en Cartera, un pago puede dejar saldo a favor (negativo)", saldo_de(GABRIEL) == Decimal("-599.50"))
+de_mas = uno("SELECT id FROM abonos WHERE numero = 'R-900'")["id"]
+gabriel.post(cuenta_de, data={"accion": "anular", "id": de_mas})
+caso("El estudiante no anula pagos", saldo_de(GABRIEL) == Decimal("-599.50"))
+admin.post(cuenta_de, data={"accion": "anular", "id": de_mas})
+caso("La Facultad anula un pago: no se borra, deja de contar",
+     cuantos("abonos") == 2 and saldo_de(GABRIEL) == Decimal("300.50"))
+rango = texto(gabriel.get("/estado-de-cuenta", query_string={"desde": MANANA_DE_VERDAD}))
+caso("Con 'desde', lo anterior entra en el saldo de inicio",
+     m.documento(hecho) not in rango and "C$ 300.50" in rango)
 admin.post("/tarifario", data={"accion": "activo", "id": profilaxis})
 gabriel.post(trat, data={"accion": "anotar", "procedimiento": profilaxis})
 caso("Un procedimiento desactivado ya no se anota", cuantos("tratamientos") == 2)
 pdf = gabriel.get(f"/pacientes/{pid}/expediente.pdf")
 caso("El expediente en PDF sale con el odontograma y los tratamientos", pdf.data[:4] == b"%PDF")
 
-# Hoja de control de expediente y recibos de pago
+# Formato de entrega y control de requisitos
 def recibo_jpg():
     b = io.BytesIO()
     Image.new("RGB", (800, 600), "white").save(b, "JPEG")
@@ -732,45 +795,78 @@ gabriel.post(f"/pacientes/{pid}/editar", data={"nombre": "Luis Pérez", "cedula"
                                                 "expediente": "EXP-0457"})
 caso("El estudiante anota el número de expediente del paciente", paciente()["expediente"] == "EXP-0457")
 caso("Se busca un paciente por su número de expediente (RF06)", "Luis Pérez" in busca(profe, "exp-0457"))
-subir = lambda c, **d: c.post("/control", data={"accion": "subir", "orden": OID, "numero": "A-0083",  # noqa: E731
-                                                 "monto": "150", "foto": recibo_jpg(), **d})
-subir(gabriel, numero="")
-subir(gabriel, foto=(io.BytesIO(b"no es una imagen"), "recibo.jpg"))
-subir(gabriel, monto="9000")
-caso("El recibo necesita número, la foto y un monto que no pase el saldo", cuantos("recibos") == 1)
-subir(grace)
-caso("Un estudiante no sube recibos de pacientes ajenos", cuantos("recibos") == 1)
-subir(gabriel)
-subir(gabriel)
-caso("El estudiante sube el recibo con su foto, sin repetir el número", cuantos("recibos") == 2)
-recibo = uno("SELECT id FROM recibos WHERE numero = 'A-0083'")["id"]
 hoja = texto(gabriel.get("/control"))
-caso("La hoja muestra nº de paciente, de expediente, de recibo, lo que se pagó, la fecha y el monto",
-     all(t in hoja for t in (f">{pid}<", "EXP-0457", "A-0083", "Obturación con resina del 36", m.dmy(m.hoy()), "C$ 150.00")))
-caso("La foto del recibo la ven el estudiante y el profesor, no otro estudiante",
-     gabriel.get(f"/control/recibos/{recibo}.jpg").mimetype == "image/jpeg"
-     and profe.get(f"/control/recibos/{recibo}.jpg").mimetype == "image/jpeg"
-     and grace.get(f"/control/recibos/{recibo}.jpg").status_code == 302)
-caso("Otro estudiante no ve el recibo en su hoja", "A-0083" not in texto(grace.get("/control")))
-caso("Al profesor le aparece cuántos recibos esperan su firma", "Hoja de control (2)" in texto(profe.get("/menu")))
-gabriel.post("/control", data={"accion": "firmar", "id": recibo})
-caso("El estudiante no firma sus recibos", uno("SELECT firmado_por_id FROM recibos WHERE id = %s", recibo)["firmado_por_id"] is None)
-profe.post("/control", data={"accion": "firmar", "id": recibo})
-caso("El profesor firma el recibo con su nombre",
-     uno("SELECT firmado_por_id FROM recibos WHERE id = %s", recibo)["firmado_por_id"] == PROFE
-     and "Dra. Grace Mendoza" in texto(gabriel.get("/control")))
-gabriel.post("/control", data={"accion": "quitar", "id": recibo})
-caso("Un recibo firmado ya no se anula", uno("SELECT anulado_en FROM recibos WHERE id = %s", recibo)["anulado_en"] is None)
-gustavo.post("/control", data={"accion": "quitar_firma", "id": recibo})
+caso("Requisitos: paciente, nº de expediente, nº de recibo (comprobante), tratamiento y fecha",
+     all(t in hoja for t in ("Luis Pérez", "EXP-0457", m.documento(hecho), "Obturación con resina del 36", m.dmy(PASADA))))
+caso("Otro estudiante no ve esos requisitos", m.documento(hecho) not in texto(grace.get("/control")))
+caso("Al profesor le aparece cuántos requisitos esperan su firma", "Requisitos (1)" in texto(profe.get("/menu")))
+gabriel.post("/control", data={"accion": "firmar", "id": hecho})
+gustavo.post("/control", data={"accion": "firmar", "id": hecho})
+caso("Ni el estudiante ni un profesor ajeno firman el requisito",
+     uno("SELECT verificado_por_id FROM tratamientos WHERE id = %s", hecho)["verificado_por_id"] is None)
+profe.post("/control", data={"accion": "firmar", "id": hecho})
+caso("El profesor firma el requisito con su nombre",
+     uno("SELECT verificado_por_id FROM tratamientos WHERE id = %s", hecho)["verificado_por_id"] == PROFE
+     and '<span class="verde">Dra. Grace Mendoza</span>' in texto(gabriel.get("/control")))
+gustavo.post("/control", data={"accion": "quitar_firma", "id": hecho})
 caso("Solo el profesor que firmó puede quitar su firma",
-     uno("SELECT firmado_por_id FROM recibos WHERE id = %s", recibo)["firmado_por_id"] == PROFE)
-caso("Los recibos del paciente se ven en sus pagos", "A-0083" in texto(admin.get(trat)))
+     uno("SELECT verificado_por_id FROM tratamientos WHERE id = %s", hecho)["verificado_por_id"] == PROFE)
 admin.post(f"/pacientes/{pid}/cerrar", data={"accion": "eliminar", "cedula": "001-010190-0001A", "texto": "Prueba"})
-caso("Un paciente con recibos firmados por el docente no se elimina", paciente()["eliminado_en"] is None)
-caso("La Facultad filtra la hoja por estudiante",
-     "A-0083" in texto(admin.get(f"/control?estudiante={GABRIEL}"))
-     and "A-0083" not in texto(admin.get(f"/control?estudiante={GRACE}")))
-caso("El expediente en PDF sale con los recibos", gabriel.get(f"/pacientes/{pid}/expediente.pdf").data[:4] == b"%PDF")
+caso("Un paciente con tratamientos firmados por el docente no se elimina", paciente()["eliminado_en"] is None)
+caso("La Facultad filtra los requisitos por estudiante",
+     m.documento(hecho) in texto(admin.get(f"/control?estudiante={GABRIEL}"))
+     and m.documento(hecho) not in texto(admin.get(f"/control?estudiante={GRACE}")))
+admin.post(f"/grupos/{KLASE}", data={"accion": "area", "area": "Inventada"})
+admin.post(f"/grupos/{KLASE}", data={"accion": "area", "area": "Periodoncia"})
+caso("La Facultad pone el área clínica del grupo (una de las del tarifario)",
+     uno("SELECT area FROM clases WHERE id = %s", KLASE)["area"] == "Periodoncia")
+caso("En los requisitos del grupo entran solo los tratamientos de su área",
+     m.documento(hecho) not in texto(gabriel.get("/control")))
+base.execute("UPDATE tarifario SET area = 'Periodoncia' WHERE id = %s", (resina,))
+admin.post(f"/grupos/{KLASE}", data={"accion": "repartir", f"sala_{GABRIEL}": S5})
+encabezado = texto(gabriel.get("/control"))
+caso("El encabezado lleva alumno, CIF, unidad dental, asignatura y docente responsable",
+     m.documento(hecho) in encabezado
+     and all(t in encabezado for t in ("00000005", "Clínica 5", "Operatoria II", "Dra. Grace Mendoza")))
+caso("El expediente en PDF sale con los comprobantes", gabriel.get(f"/pacientes/{pid}/expediente.pdf").data[:4] == b"%PDF")
+
+# Evaluación académica por cortes (la bitácora de evaluación académica en papel)
+evaluacion = f"/grupos/{KLASE}/evaluacion/{GABRIEL}"
+corte_de = lambda n: uno("SELECT * FROM cortes WHERE estudiante_id = %s AND clase_id = %s AND corte = %s", GABRIEL, KLASE, n)  # noqa: E731
+caso("La evaluación la ven el estudiante, su profesor y la Facultad; no otro estudiante ni un profesor ajeno",
+     "Bitácora de evaluación académica" in texto(gabriel.get(evaluacion)) and profe.get(evaluacion).status_code == 200
+     and admin.get(evaluacion).status_code == 200 and grace.get(evaluacion).status_code == 302
+     and gustavo.get(evaluacion).status_code == 302)
+gabriel.post(evaluacion, data={"accion": "corte", "corte": "1", "requisito": "Yo mismo", "nota": "100"})
+profe.post(evaluacion, data={"accion": "corte", "corte": "1", "requisito": "Caso clínico", "nota": "101"})
+profe.post(evaluacion, data={"accion": "corte", "corte": "4", "requisito": "Caso clínico", "nota": "90"})
+caso("Solo el profesor anota los cortes: tres, con nota de 0 a 100", corte_de(1) is None and cuantos("cortes") == 0)
+profe.post(evaluacion, data={"accion": "corte", "corte": "1", "requisito": "Caso clínico"})
+profe.post(evaluacion, data={"accion": "firmar", "corte": "1"})
+caso("Para firmar el corte hacen falta la fecha y la nota", corte_de(1)["firmado_por_id"] is None)
+profe.post(evaluacion, data={"accion": "corte", "corte": "1", "requisito": "Caso clínico", "cumplido_en": PASADA, "nota": "50"})
+profe.post(evaluacion, data={"accion": "firmar", "corte": "1"})
+profe.post(evaluacion, data={"accion": "corte", "corte": "1", "requisito": "Otro", "cumplido_en": PASADA, "nota": "10"})
+caso("El profesor anota el requisito, la fecha y la nota y lo firma; lo firmado ya no cambia",
+     corte_de(1)["firmado_por_id"] == PROFE and corte_de(1)["nota"] == Decimal("50") and corte_de(1)["requisito"] == "Caso clínico")
+profe.post(evaluacion, data={"accion": "observaciones", "observaciones": "Entregó requisitos en tiempo y forma"})
+hoja_eval = texto(gabriel.get(evaluacion))
+caso("El estudiante ve su evaluación: cortes, nota, firma del docente y observaciones, sin poder cambiarla",
+     all(t in hoja_eval for t in ("Caso clínico", "50.00", "Dra. Grace Mendoza", "Entregó requisitos en tiempo y forma",
+                                   "Operatoria II", "2026-II"))
+     and 'name="nota"' not in hoja_eval)
+
+# Los recibos de la hoja de control vieja (órdenes por paciente, hasta la v16) pasan a ser pagos del estudiante
+base.execute("SET clinicas.restaurando = 'si'")
+viejo = uno("INSERT INTO ordenes (paciente_id, creado_por_id) VALUES (%s, %s) RETURNING id", pid, PROFE)["id"]
+base.execute("INSERT INTO recibos (orden_id, numero, monto, metodo_pago, estudiante_id) VALUES (%s, 'V-1', 50, 'efectivo', %s)",
+             (viejo, GABRIEL))
+base.execute("SET clinicas.restaurando = ''")
+m.crear_tablas()
+m.crear_tablas()
+caso("Al desplegar, cada recibo viejo pasa una sola vez a la cuenta del estudiante",
+     uno("SELECT count(*) AS n FROM abonos WHERE numero = 'V-1' AND estudiante_id = %s", GABRIEL)["n"] == 1
+     and saldo_de(GABRIEL) == Decimal("250.50"))
 
 # Comentarios: una pestaña que lleva al formulario de Google, para estudiantes y profesores
 m.COMENTARIOS = ""
@@ -1024,16 +1120,14 @@ gabriel.post(f"/pacientes/{pid}/editar", data={"nombre": "Cambiado", "cedula": "
 caso("De alta, el estudiante ya no cambia el odontograma, las citas ni los datos",
      cuantos("dientes") == dientes_antes and cuantos("citas") == citas_antes and paciente()["nombre"] == "Luis Pérez")
 caso("De alta, ya no sale para agendarle citas", "Luis Pérez (001-010190-0001A)" not in texto(gabriel.get("/citas")))
-admin.post(trat, data={"accion": "pago", "orden": OID, "monto": "300.50", "numero": "R-301"})
-caso("De alta, la Facultad todavia registra pagos para saldar la cuenta", cuantos("recibos") == 3)
-gabriel.post("/control", data={"accion": "subir", "orden": OID, "numero": "A-0120", "monto": "50", "foto": recibo_jpg()})
-caso("De alta, todavía se sube un recibo que llegó tarde", cuantos("recibos") == 4)
-tarde = uno("SELECT id, url FROM recibos WHERE numero = 'A-0120'")
-gabriel.post("/control", data={"accion": "quitar", "id": tarde["id"]})
-caso("Un recibo no se borra: queda anulado, con su foto, y deja de contar en el saldo",
-     cuantos("recibos") == 4 and uno("SELECT anulado_en FROM recibos WHERE id = %s", tarde["id"])["anulado_en"] is not None
-     and m.ruta_local(tarde["url"]).exists()
-     and uno("SELECT pagado FROM resumen_ordenes WHERE id = %s", OID)["pagado"] == Decimal("950.50"))
+admin.post(cuenta_de, data={"accion": "pago", "monto": "250.50", "numero": "R-301", "foto": recibo_jpg()})
+caso("De alta el paciente, la Facultad todavía registra pagos del estudiante, con la foto del recibo",
+     saldo_de(GABRIEL) == 0 and uno("SELECT url FROM abonos WHERE numero = 'R-301'")["url"])
+r301 = uno("SELECT id FROM abonos WHERE numero = 'R-301'")["id"]
+caso("La foto del recibo la ven el estudiante y su profesor, no otro estudiante",
+     gabriel.get(f"/estado-de-cuenta/recibos/{r301}.jpg").mimetype == "image/jpeg"
+     and profe.get(f"/estado-de-cuenta/recibos/{r301}.jpg").mimetype == "image/jpeg"
+     and grace.get(f"/estado-de-cuenta/recibos/{r301}.jpg").status_code == 302)
 caso("De alta, ya no se cambia de estudiante", admin.get(f"/pacientes/{pid}/traspaso").status_code == 302)
 admin.post(cerrar, data={"accion": "reabrir"})
 gabriel.post(odonto, data={"accion": "diente", "diente": "21", "estado": "caries"})
@@ -1157,45 +1251,21 @@ caso("Cada precio anterior queda con el periodo en que estuvo vigente, uno detr�
      and periodos[0]["vigente_hasta"] == periodos[1]["vigente_desde"]
      and "Precios anteriores" in texto(admin.get("/tarifario")))
 
-# ---- Plan por fases, avance y orden de cobro (RF09, RF16)
+# ---- Plan por fases y avance (RF09)
 trat_rosa = f"/pacientes/{rosa['id']}/tratamientos"
 gabriel.post(trat_rosa, data={"accion": "anotar", "procedimiento": resina, "fase": "Inventada"})
 gabriel.post(trat_rosa, data={"accion": "anotar", "procedimiento": resina, "fase": "rehabilitacion"})
 caso("Cada tratamiento va en una fase del plan (RF09)",
      [t["fase"] for t in base.execute("SELECT fase FROM tratamientos WHERE paciente_id = %s", (rosa["id"],))] == ["rehabilitacion"])
 caso("Se ve el avance del plan", "0 de 1" in texto(gabriel.get(trat_rosa)))
-admin.post(trat_rosa, data={"accion": "orden"})
-orden = uno("SELECT * FROM resumen_ordenes WHERE paciente_id = %s", rosa["id"])
-caso("La Facultad también genera la orden, con el total del tarifario (RF16)",
-     orden["total"] == Decimal("950") and uno("SELECT orden_id FROM tratamientos WHERE paciente_id = %s", rosa["id"])
-     ["orden_id"] == orden["id"])
-admin.post(trat_rosa, data={"accion": "orden"})
-caso("Lo que ya está en una orden no entra en otra", cuantos("ordenes") == 2)
 gabriel.post(trat_rosa, data={"accion": "quitar", "id": uno("SELECT id FROM tratamientos WHERE paciente_id = %s",
                                                               rosa["id"])["id"]})
-caso("Lo que ya está en una orden no se quita del plan",
-     uno("SELECT count(*) AS n FROM tratamientos WHERE paciente_id = %s", rosa["id"])["n"] == 1)
-hoja_orden = texto(gabriel.get(f"/ordenes/{orden['id']}"))
-caso("La orden se ve para imprimirla, con número y total", f"Orden de cobro Nº {orden['id']}" in hoja_orden
-     and "C$ 950.00" in hoja_orden and grace.get(f"/ordenes/{orden['id']}").status_code == 302)
-gabriel.post(f"/ordenes/{orden['id']}", data={"numero": "C-1"})
-caso("El estudiante no cobra la orden", uno("SELECT pagado FROM resumen_ordenes WHERE id = %s", orden["id"])["pagado"] == 0)
-admin.post(f"/ordenes/{orden['id']}", data={"numero": "C-950"})
-admin.post(f"/ordenes/{orden['id']}", data={"accion": "anular"})
-caso("La Facultad cobra la orden: queda el recibo por todo el saldo y la orden pagada",
-     uno("SELECT estado FROM resumen_ordenes WHERE id = %s", orden["id"])["estado"] == "pagada"
-     and uno("SELECT monto FROM recibos WHERE numero = 'C-950'")["monto"] == Decimal("950"))
-caso("Una orden con pagos no se anula", uno("SELECT anulado_en FROM ordenes WHERE id = %s", orden["id"])["anulado_en"] is None)
-gabriel.post(trat_rosa, data={"accion": "anotar", "procedimiento": resina})
-profe.post(trat_rosa, data={"accion": "orden"})
-tercera = uno("SELECT max(id) AS id FROM ordenes")["id"]
-admin.post(f"/ordenes/{tercera}", data={"accion": "anular"})
-caso("Una orden sin pagos se anula y sus tratamientos quedan libres para otra",
-     uno("SELECT estado FROM resumen_ordenes WHERE id = %s", tercera)["estado"] == "anulada"
-     and uno("SELECT count(*) AS n FROM tratamientos WHERE orden_id = %s", tercera)["n"] == 0)
+caso("Lo pendiente se quita del plan y no queda nada en la cuenta",
+     uno("SELECT count(*) AS n FROM tratamientos WHERE paciente_id = %s", rosa["id"])["n"] == 0)
 
 # ---- Solicitudes de materiales (RF17)
-admin.post("/inventario", data={"accion": "agregar", "nombre": "Algodón", "unidad": "rollos", "cantidad": "3", "minimo": "1"})
+admin.post("/inventario", data={"accion": "agregar", "nombre": "Algodón", "unidad": "rollos", "cantidad": "3", "minimo": "1",
+                                "precio": "7.40"})
 algodon = uno("SELECT id FROM materiales WHERE nombre = 'Algodón'")["id"]
 gabriel.post("/materiales", data={"material": algodon, "cantidad": "2", "para": AYER})
 caso("La solicitud es para una cita de hoy en adelante", cuantos("solicitudes") == 0)
@@ -1213,6 +1283,12 @@ caso("Al entregar se aprueba y sale de la bodega en un movimiento ligado a la so
      and uno("SELECT tipo, cantidad FROM movimientos_inventario WHERE solicitud_id = %s", poco) == {"tipo": "salida", "cantidad": 2})
 admin.post("/inventario", data={"accion": "rechazar", "id": mucho})
 admin.post("/inventario", data={"accion": "rechazar", "id": mucho, "nota": "No alcanza; pida 1"})
+caso("El material entregado se carga a la cuenta al precio de ese día (M + nº de la solicitud)",
+     uno("SELECT documento, debito FROM movimientos_de_cuenta WHERE documento = %s", f"M{poco:07d}")
+     == {"documento": f"M{poco:07d}", "debito": Decimal("14.80")} and uno("SELECT precio FROM solicitudes WHERE id = %s", poco)["precio"] == Decimal("7.40"))
+admin.post("/inventario", data={"accion": "precio", "id": algodon, "precio": "10"})
+caso("Cambiar el precio no cambia lo ya entregado",
+     uno("SELECT debito FROM movimientos_de_cuenta WHERE documento = %s", f"M{poco:07d}")["debito"] == Decimal("14.80"))
 caso("Para rechazar hace falta el motivo, y el estudiante lo ve",
      estado_sol(mucho) == "rechazada" and "No alcanza; pida 1" in texto(gabriel.get("/materiales")))
 caso("Solo el estudiante pide materiales", profe.get("/materiales").status_code == 302)

@@ -8,9 +8,10 @@
       <legend>Nueva solicitud</legend>
       <div class="campo"><span>Material: *</span>
         <select name="material" required><option value="">Seleccione…</option>
-          {% for m in materiales %}<option value="{{ m.id }}">{{ m.nombre }} (hay {{ m.cantidad }} {{ m.unidad }})</option>{% endfor %}</select></div>
+          {% for m in materiales %}<option value="{{ m.id }}">{{ m.nombre }} (hay {{ m.cantidad }} {{ m.unidad }}{{ ' · ' ~ (m.precio|cordobas) ~ ' c/u' if m.precio }})</option>{% endfor %}</select></div>
       <div class="campo"><span>¿Cuántos? *</span><input type="number" name="cantidad" min="1" step="1" value="1" required></div>
       <div class="campo"><span>Para la cita del: *</span><input type="date" name="para" min="{{ hoy }}" value="{{ hoy }}" required></div>
+      <p class="tenue">Al entregárselo, el material con precio se carga a su <a href="{{ url_for('estado_de_cuenta') }}">estado de cuenta</a>.</p>
       <div class="acciones"><button class="btn">Enviar solicitud</button></div>
     </fieldset>
   </form>
@@ -18,11 +19,11 @@
   <h2>Disponibilidad</h2>
   <div class="tabla">
     <table>
-      <thead><tr><th>Material</th><th class="num">Hay</th><th>Unidad</th><th>Estado</th></tr></thead>
+      <thead><tr><th>Material</th><th class="num">Hay</th><th>Unidad</th><th class="num">Precio</th><th>Estado</th></tr></thead>
       <tbody>
-        {% for m in materiales %}<tr><td>{{ m.nombre }}</td><td class="num">{{ m.cantidad }}</td><td>{{ m.unidad }}</td>
+        {% for m in materiales %}<tr><td>{{ m.nombre }}</td><td class="num">{{ m.cantidad }}</td><td>{{ m.unidad }}</td><td class="num">{{ m.precio|cordobas if m.precio else '—' }}</td>
           <td class="{{ 'rojo' if m.bajo else 'verde' }}">{{ "Se está acabando" if m.bajo else "Disponible" }}</td></tr>
-        {% else %}<tr><td class="vacio" colspan="4"><b>Proveeduría todavía no ha cargado materiales</b>Los agrega la Facultad.</td></tr>{% endfor %}
+        {% else %}<tr><td class="vacio" colspan="5"><b>Proveeduría todavía no ha cargado materiales</b>Los agrega la Facultad.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>

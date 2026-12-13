@@ -17,11 +17,10 @@
     </fieldset>
   </form>
   {% else %}
-  {% if pendientes or cuenta.saldo > 0 %}
+  {% if pendientes %}
   <div class="mensaje aviso">
-    {% if pendientes %}Quedan {{ pendientes|length }} {{ "tratamiento pendiente" if pendientes|length == 1 else "tratamientos pendientes" }}
-      en el plan: {{ pendientes|map(attribute='nombre')|join(', ') }}.{% endif %}
-    {% if cuenta.saldo > 0 %}El paciente debe {{ cuenta.saldo|cordobas }}; los pagos se pueden registrar después de darle de alta.{% endif %}
+    Quedan {{ pendientes|length }} {{ "tratamiento pendiente" if pendientes|length == 1 else "tratamientos pendientes" }}
+      en el plan: {{ pendientes|map(attribute='nombre')|join(', ') }}.
   </div>
   {% endif %}
   <form method="post">
@@ -42,7 +41,7 @@
     <fieldset>
       <legend>Eliminar al paciente</legend>
       <p class="rojo">Deja de aparecer en el sistema, pero no se borra nada: su expediente se conserva y la Facultad lo puede
-         restaurar desde Pacientes. Un paciente con recibos ya firmados por el docente no se puede eliminar. Si el paciente
+         restaurar desde Pacientes. Un paciente con tratamientos ya firmados por el docente no se puede eliminar. Si el paciente
          solo terminó su tratamiento, use "Dar de alta".</p>
       <div class="campo arriba"><span>Motivo: *</span>
         <textarea name="texto" rows="2" required placeholder="Ej.: se registró dos veces por error."></textarea></div>

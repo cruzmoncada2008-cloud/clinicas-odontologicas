@@ -3,19 +3,39 @@
 {% block titulo %}Odontograma de {{ p.nombre }} - Clínicas Odontológicas{% endblock %}
 {% macro diente(d) %}
   {% set f = dientes.get(d) %}{% set estado = f.estado if f else "sano" %}{% set c = caras.get(d, {}) %}
-  {% set titulo = d ~ ": " ~ (resumen_del_diente(d, estado, c, f.nota if f else "") or "Sano") %}
+  {% set hecho = f.hecho if f else false %}{% set abrev = (f.abreviaturas if f else []) or [] %}
+  {% set titulo = d ~ ": " ~ (resumen_del_diente(d, estado, c, f.nota if f else "", hecho, abrev) or "Sano") %}
   {% if editable %}
   <a class="diente{{ ' resaltado' if d == elegido }}" href="{{ url_for('odontograma', pid=p.id, diente=d) }}#editar"
-     title="{{ titulo }}" aria-label="Diente {{ titulo }}">{{ dib.diente(d, estado, c) }}<span>{{ d }}</span></a>
+     title="{{ titulo }}" aria-label="Diente {{ titulo }}"><b class="abrev">{{ abrev|join(' ') }}</b>{{ dib.diente(d, estado, c, hecho) }}<span>{{ d }}</span></a>
   {% else %}
-  <div class="diente" title="{{ titulo }}">{{ dib.diente(d, estado, c) }}<span>{{ d }}</span></div>
+  <div class="diente" title="{{ titulo }}"><b class="abrev">{{ abrev|join(' ') }}</b>{{ dib.diente(d, estado, c, hecho) }}<span>{{ d }}</span></div>
   {% endif %}
 {% endmacro %}
 {% block contenido %}
-  <p><a href="{{ url_for('expediente', pid=p.id) }}">&larr; Volver al expediente</a></p>
-  <h2>Odontograma de {{ p.nombre }}</h2>
+  <p class="sin-imprimir"><a href="{{ url_for('expediente', pid=p.id) }}">&larr; Volver al expediente</a></p>
+  <h2 class="sin-imprimir">Odontograma de {{ p.nombre }}</h2>
 
-  <ol class="pasos">
+  {# Encabezado del formato UAM-F0-001: solo sale al imprimir #}
+  <div class="solo-imprimir hoja-encabezado">
+    <img src="{{ url_for('static', filename='logo-uam.png') }}" alt="Universidad Americana (UAM)">
+    <div><b>Universidad Americana · Facultad de Odontología</b><br>Managua, Nicaragua<br><b>Odontograma</b></div>
+  </div>
+  <p class="solo-imprimir"><b>Nombre:</b> {{ p.nombre }} · <b>Expediente Nº:</b> {{ p.expediente }} ·
+    <b>{{ "[X] Inicial [ ] Tratamiento" if inicial else "[ ] Inicial [X] Tratamiento" }}</b></p>
+
+  <div class="sin-imprimir en-linea">
+    {% if p.odonto_inicial %}
+    <a class="btn chico{{ ' activa' if inicial }}" href="{{ url_for('odontograma', pid=p.id, vista='inicial') }}">Inicial ({{ p.odonto_inicial.fecha|dmy }})</a>
+    <a class="btn chico{{ ' activa' if not inicial }}" href="{{ url_for('odontograma', pid=p.id) }}">Tratamiento (vigente)</a>
+    {% else %}
+    <span class="tenue">El odontograma inicial queda fijo la primera vez que el profesor lo aprueba; después se sigue
+      llenando el de tratamiento.</span>
+    {% endif %}
+    <button type="button" class="btn chico" data-imprimir>Imprimir</button>
+  </div>
+
+  <ol class="pasos sin-imprimir">
     {% set del_paciente = fotos|rejectattr('tipo', 'equalto', 'radiografia')|list %}
     <li class="{{ 'hecho' if del_paciente }}">Fotos del paciente: {{ del_paciente|length }} {{ "foto" if del_paciente|length == 1 else "fotos" }}
       (intraoral o extraoral; las pide el <a href="{{ url_for('periodontograma', pid=p.id) }}">periodontograma</a>, no el odontograma).</li>
@@ -27,13 +47,16 @@
     </li>
   </ol>
 
-  {% if editable and p.odonto_revision in ('', 'devuelta') %}
+  {% if inicial %}
+  <p class="mensaje aviso sin-imprimir">Este es el odontograma inicial, tal como estaba cuando el profesor lo aprobó por
+    primera vez. No se cambia.</p>
+  {% elif editable and p.odonto_revision in ('', 'devuelta') %}
   <form method="post" class="acciones sin-imprimir">
     <input type="hidden" name="accion" value="pedir">
     <button class="btn">Pedir la revisión del profesor</button>
   </form>
   {% elif es_rol == "profesor" and p.odonto_revision == 'pedida' and not p.finalizado_en %}
-  <form method="post">
+  <form method="post" class="sin-imprimir">
     <fieldset>
       <legend>Revisión del odontograma</legend>
       <div class="campo"><span>Observación</span>
@@ -57,16 +80,32 @@
     </details>
     <div class="arcada inferior">{% for d in abajo %}{{ diente(d) }}{% endfor %}</div>
     <div class="arcada-titulo">Inferior</div>
-    <div class="leyenda">
-      {% for cual, nombre in (("caries", "Caries"), ("obturado", "Obturación"), ("sellante", "Sellante"), ("endodoncia", "Endodoncia"),
-                              ("corona", "Corona"), ("implante", "Implante"), ("fractura", "Fractura"),
-                              ("extraccion", "Extracción indicada"), ("ausente", "Ausente")) %}
-      <span>{{ dib.muestra(cual) }}{{ nombre }}</span>
-      {% endfor %}
-    </div>
-    <p class="tenue centrado">En rojo lo que hay que tratar; en azul lo que ya está tratado. Junto a la corona de cada diente
-       van sus 5 caras: la pegada a la corona es la vestibular, la de enfrente la lingual o palatina y la del centro la
-       oclusal (incisal en los de adelante).</p>
+    <p class="cpo"><b>C</b> = {{ cpo.c }} &nbsp; <b>P</b> = {{ cpo.p }} &nbsp; <b>O</b> = {{ cpo.o }} &nbsp;
+      <b>CPO</b> = {{ cpo.cpo }} <span class="tenue">(índice CPO-D de los dientes permanentes)</span></p>
+    <details class="simbolismo sin-imprimir" open>
+      <summary>Simbolismo</summary>
+      <div class="leyenda">
+        <b>Necesidades (en rojo):</b>
+        {% for cual in ("ausente", "extraccion", "corona", "pilar_puente", "mantenedor", "espacio") %}
+        <span>{{ dib.muestra(cual) }}{{ estados[cual] }}</span>{% endfor %}
+        <span>{{ dib.muestra("caries") }}Caries</span>
+      </div>
+      <div class="leyenda">
+        <b>Trabajos efectuados (en azul):</b>
+        <span>{{ dib.muestra("obturado") }}Obturación</span>
+        {% for cual in ("corona", "extraccion", "pilar_puente", "ausente", "mantenedor", "espacio") %}
+        <span>{{ dib.muestra(cual, true) }}{{ efectuados[cual] }}</span>{% endfor %}
+        <span>{{ dib.muestra("sellante") }}Sellante</span><span>{{ dib.muestra("endodoncia") }}Endodoncia</span>
+        <span>{{ dib.muestra("implante") }}Implante</span>
+      </div>
+      <p class="tenue centrado">Junto a la corona de cada diente van sus 5 caras: la pegada a la corona es la vestibular,
+        la de enfrente la lingual o palatina y la del centro la oclusal (incisal en los de adelante). Sobre cada diente,
+        sus abreviaturas.</p>
+    </details>
+    <details class="sin-imprimir">
+      <summary>Modelo de abreviaturas</summary>
+      <div class="abreviaturas">{% for a, nombre in abreviaturas.items() %}<span><b>{{ a }}</b> {{ nombre }}</span>{% endfor %}</div>
+    </details>
   </div>
   {% if editable %}<p class="tenue sin-imprimir">Toque un diente para anotar su estado y lo que tiene cada cara.</p>{% endif %}
 
@@ -78,13 +117,17 @@
     <fieldset>
       <legend>Diente {{ elegido }}</legend>
       <div class="editor-diente">
-        <div class="diente-grande{{ ' inferior' if elegido // 10 not in (1, 2, 5, 6) }}">{{ dib.diente(elegido, estado, c) }}</div>
+        <div class="diente-grande{{ ' inferior' if elegido // 10 not in (1, 2, 5, 6) }}">{{ dib.diente(elegido, estado, c, f.hecho if f else false) }}</div>
         <div>
           <div class="campo"><span>Diente entero: *</span>
             <select name="estado" autofocus>
               {% for valor, nombre in estados.items() %}<option value="{{ valor }}"{{ ' selected' if estado == valor }}>{{ nombre }}</option>{% endfor %}
             </select>
           </div>
+          <label class="campo"><span>Ya efectuado (azul)</span>
+            <input type="checkbox" name="hecho" value="1"{{ ' checked' if f and f.hecho }} aria-describedby="ayuda-hecho"></label>
+          <p class="tenue" id="ayuda-hecho">Para ausente, extracción, corona, pilar de puente, mantenedor y espacio: sin marcar
+            es la necesidad (rojo); marcado, el trabajo ya hecho (azul): diente repuesto, extracción efectuada…</p>
           <div class="tabla">
             <table class="caras-del-diente">
               <thead><tr><th>Cara</th><th>Sana</th>{% for nombre in hallazgos_cara.values() %}<th>{{ nombre }}</th>{% endfor %}</tr></thead>
@@ -100,6 +143,12 @@
               </tbody>
             </table>
           </div>
+          <fieldset class="abreviaturas">
+            <legend>Abreviaturas</legend>
+            {% for a, nombre in abreviaturas.items() %}
+            <label title="{{ nombre }}"><input type="checkbox" name="abreviaturas" value="{{ a }}"{{ ' checked' if f and a in f.abreviaturas }}> <b>{{ a }}</b> {{ nombre }}</label>
+            {% endfor %}
+          </fieldset>
           <div class="campo"><span>Nota</span><input name="nota" value="{{ f.nota if f else '' }}" placeholder="Ej.: caries profunda, cerca de la pulpa"></div>
         </div>
       </div>
@@ -111,14 +160,32 @@
   </form>
   {% endif %}
 
-  <h2>Hallazgos</h2>
-  <div class="tabla">
+  <h2>Observaciones</h2>
+  {% if editable %}
+  <form method="post" class="sin-imprimir">
+    <input type="hidden" name="accion" value="observaciones">
+    <textarea name="observaciones" rows="4" maxlength="{{ observaciones_maximo }}" aria-label="Observaciones del odontograma">{{ p.odonto_observaciones }}</textarea>
+    <div class="acciones"><button class="btn chico">Guardar observaciones</button></div>
+  </form>
+  <p class="solo-imprimir">{{ p.odonto_observaciones or "—" }}</p>
+  {% else %}
+  <p>{{ p.odonto_observaciones or "—" }}</p>
+  {% endif %}
+
+  <div class="firmas-dos solo-imprimir">
+    <div class="linea-firma">{{ nombre_de(p.estudiante_id) }}<br>Nombre y firma del estudiante</div>
+    <div class="linea-firma">{{ nombre_de(p.odonto_revisor_id) if p.odonto_revision == 'aprobada' else '' }}<br>Vo. Bo. instructor</div>
+  </div>
+  <p class="solo-imprimir tenue">UAM-F0-001</p>
+
+  <h2 class="sin-imprimir">Hallazgos</h2>
+  <div class="tabla sin-imprimir">
     <table>
       <thead><tr><th>Diente</th><th>Hallazgo</th><th>Nota</th></tr></thead>
       <tbody>
         {% for d in hallazgos %}
         {% set f = dientes.get(d) %}
-        <tr><td>{{ d }}</td><td>{{ resumen_del_diente(d, f.estado if f else "sano", caras.get(d, {})) }}</td><td>{{ (f.nota if f else "") or "—" }}</td></tr>
+        <tr><td>{{ d }}</td><td>{{ resumen_del_diente(d, f.estado if f else "sano", caras.get(d, {}), "", f.hecho if f else false, (f.abreviaturas if f else []) or []) }}</td><td>{{ (f.nota if f else "") or "—" }}</td></tr>
         {% else %}
         <tr><td class="vacio" colspan="3"><b>Sin hallazgos</b>Todos los dientes están sanos.</td></tr>
         {% endfor %}
@@ -126,6 +193,7 @@
     </table>
   </div>
 
+  <div class="sin-imprimir">
   <h2>Fotos y radiografías</h2>
   {% if editable %}
   <form method="post" enctype="multipart/form-data" class="sin-imprimir">
@@ -149,5 +217,6 @@
     {% else %}
     <p class="vacio"><b>Todavía no hay fotos</b>{{ "Suba la primera con el formulario de arriba." if editable else "Las sube el estudiante a cargo." }}</p>
     {% endfor %}
+  </div>
   </div>
 {% endblock %}
