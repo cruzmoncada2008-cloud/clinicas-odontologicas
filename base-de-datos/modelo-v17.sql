@@ -142,3 +142,26 @@ CREATE OR REPLACE TRIGGER rol_firmado BEFORE INSERT OR UPDATE ON cortes
     FOR EACH ROW EXECUTE FUNCTION revisar_rol('firmado_por_id', 'profesor');
 -- Observaciones y anotaciones adicionales del docente en la evaluación del estudiante en el grupo
 ALTER TABLE inscripciones ADD COLUMN IF NOT EXISTS observaciones text NOT NULL DEFAULT '';
+
+-- ============ Periodontograma idéntico a la hoja: una casilla por cara ============
+-- La hoja tiene una casilla por diente en cada cara (facial y palatina o lingual): el nivel de inserción (NI), la
+-- bolsa (Bol, con un círculo si sangra al sondeo) y el margen gingival (MG). Cada arreglo es [facial, palatina/lingual]
+ALTER TABLE periodonto ADD COLUMN IF NOT EXISTS nivel smallint[]
+    CHECK (nivel IS NULL OR (cardinality(nivel) = 2 AND -15 <= ALL (nivel) AND 30 >= ALL (nivel)));
+ALTER TABLE periodonto ADD COLUMN IF NOT EXISTS bolsa smallint[]
+    CHECK (bolsa IS NULL OR (cardinality(bolsa) = 2 AND 0 <= ALL (bolsa) AND 15 >= ALL (bolsa)));
+ALTER TABLE periodonto ADD COLUMN IF NOT EXISTS mg smallint[]
+    CHECK (mg IS NULL OR (cardinality(mg) = 2 AND -15 <= ALL (mg) AND 15 >= ALL (mg)));
+ALTER TABLE periodonto ADD COLUMN IF NOT EXISTS sangra boolean[] CHECK (sangra IS NULL OR cardinality(sangra) = 2);
+-- Lo anotado antes con 3 sitios por cara pasa a una casilla: la bolsa más profunda de la cara, el margen de ese
+-- sitio, si sangró alguno, y el NI = bolsa - margen. Las columnas de 6 sitios se quedan como historial, sin uso
+UPDATE periodonto SET
+    bolsa = ARRAY[(SELECT max(s) FROM unnest(sondaje[1:3]) s), (SELECT max(s) FROM unnest(sondaje[4:6]) s)],
+    mg = ARRAY[(SELECT m FROM unnest(sondaje[1:3], margen[1:3]) u(s, m) ORDER BY s DESC NULLS LAST LIMIT 1),
+               (SELECT m FROM unnest(sondaje[4:6], margen[4:6]) u(s, m) ORDER BY s DESC NULLS LAST LIMIT 1)],
+    sangra = ARRAY[coalesce(true = ANY (sangrado[1:3]), false), coalesce(true = ANY (sangrado[4:6]), false)]
+WHERE bolsa IS NULL AND sondaje IS NOT NULL;
+UPDATE periodonto SET nivel = ARRAY[bolsa[1] - coalesce(mg[1], 0), bolsa[2] - coalesce(mg[2], 0)]
+WHERE nivel IS NULL AND bolsa IS NOT NULL;
+ALTER TABLE periodonto ALTER COLUMN sondaje DROP NOT NULL, ALTER COLUMN margen DROP NOT NULL,
+                       ALTER COLUMN sangrado DROP NOT NULL, ALTER COLUMN placa DROP NOT NULL;

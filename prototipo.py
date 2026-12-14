@@ -1844,18 +1844,25 @@ def foto(pid, fid):
     return ver_archivo(f["url"])
 
 
-# Periodontograma. Cada diente tiene 6 sitios: 0-2 vestibulares y 3-5 linguales, cada trio de distal a mesial
-ANCHO_SITIO = 26  # ancho en pixeles de cada sitio en la tabla y el grafico (3 por diente)
-MM = 4      # pixeles por milimetro en el grafico
+# Periodontograma de la Facultad, igual que la hoja: numeración Universal (1 a 32), una casilla por diente en cada
+# cara (facial y palatina o lingual) y los dos exámenes con su fecha en la misma hoja. En el examen inicial se anotan
+# el nivel de inserción (NI), la bolsa (Bol) y el margen gingival (MG); en la reevaluación, NI y Bol. La movilidad,
+# la furca, la impactación de alimentos y el contacto abierto son del diente: van en la fila del examen inicial
 FURCA = {14, 24, *(d for d in PERMANENTES if d % 10 >= 6)}  # dientes con furca: molares y primeros premolares superiores
-EXAMENES = {1: "Examen inicial", 2: "Reevaluación"}  # las dos tomas con fecha del periodontograma de la Facultad
-# Hoja 2 del periodontograma de la Facultad (pacientes.perio_examen): lo que se puede marcar de cada grupo...
+EXAMENES = {1: "Examen inicial", 2: "Reevaluación"}
+CAMPOS_EXAMEN = {1: ("ni", "bol", "mg"), 2: ("ni", "bol")}
+RANGOS_PERIO = {"ni": (-15, 30), "bol": (0, 15), "mg": (-15, 15)}  # milímetros
+COLUMNA_PERIO = {"ni": "nivel", "bol": "bolsa", "mg": "mg"}
+CARAS_PERIO = ("v", "l")  # facial y palatina o lingual: índices 0 y 1 de cada arreglo
+SIMBOLO_FURCA = {1: "^", 2: "Δ", 3: "▲"}  # lesión de furca tipo I, II y III, como en la simbología de la hoja
+# Hoja 2 del periodontograma de la Facultad (pacientes.perio_examen): lo que se puede marcar de cada grupo
+# (lo guardado son estas opciones: si se cambia una, lo ya marcado con la anterior deja de verse)...
 EXAMEN_PERIO = {
-    "color": ("Color de la encía", ("Rosado pálido", "Rosa", "Púrpura")),
+    "color": ("Color", ("Rosado pálido", "Rosa", "Púrpura")),
     "textura": ("Textura", ("Punteada", "Lisa-brillante", "Rugosa")),
     "consistencia": ("Consistencia", ("Firme", "Edematosa", "Fibroedematosa")),
     "papila": ("Papila", ("Agrandada", "Triangulares", "Socavadas")),
-    "contorno": ("Contorno marginal", ("Regular", "Irregular", "Recesión")),
+    "contorno": ("Control marginal", ("Regular", "Irregular", "Recesión")),
     "exudado": ("Exudado", ("Seroso", "Hemorrágico", "Purulento")),
     "vestibular": ("Área vestibular", ("Frenillo anormal", "Vestíbulo corto", "Insuficiente encía adherida")),
     "calculo": ("Cálculo", ("Subgingival", "Supragingival")),
@@ -1863,8 +1870,8 @@ EXAMEN_PERIO = {
                                                   "Pérdida de lámina dura", "Presencia de terceras molares",
                                                   "Ligamento periodontal ensanchado", "Áreas radiculares"))}
 # ... y lo que se escribe
-TEXTOS_PERIO = {"local": "Factores locales", "sistemico": "Factores sistémicos",
-                "otros": "Otros hallazgos radiográficos", "diagnostico": "Diagnóstico", "pronostico": "Pronóstico"}
+TEXTOS_PERIO = {"local": "Local", "sistemico": "Sistémico", "otros": "Otros", "diagnostico": "Diagnóstico",
+                "pronostico": "Pronóstico"}
 
 def universal(d):
     """El número del diente permanente en el sistema Universal (1 a 32), el del periodontograma en papel:
@@ -1888,26 +1895,21 @@ def leer_examen_perio(form):
             datos[clave] = texto
     return datos
 
-def sitios_en_pantalla(d, lingual):
-    """Los 3 sitios de una cara del diente en el orden en que se ven, de izquierda a derecha."""
-    base = 3 if lingual else 0
-    return [base + i for i in ((0, 1, 2) if mesial_a_la_derecha(d) else (2, 1, 0))]
-
 def periodontograma_de(pid, examen=1):
-    """{diente: fila} de un examen del periodontograma, y sus indices: % de sitios que sangran y con placa, sondaje y
-    nivel de insercion (NIC) promedio y cuantos sitios tienen bolsas de 4 y de 6 mm o mas. Sin sitios medidos, 0."""
+    """{diente: fila} de un examen del periodontograma, y sus índices: cuántas caras se sondearon, % que sangran,
+    bolsa y NI promedio y cuántas caras tienen bolsas de 4 y de 6 mm o más. Sin caras sondeadas, 0."""
     filas = {f["diente"]: f for f in sql("SELECT * FROM periodonto WHERE paciente_id = %s AND examen = %s", pid, examen)}
-    medidos = [(f["sondaje"][i], f["margen"][i] or 0, f["sangrado"][i], f["placa"][i])
-               for f in filas.values() for i in range(6) if f["sondaje"][i] is not None]
+    medidos = [(f["bolsa"][c], f["nivel"][c] if f["nivel"] else None, bool(f["sangra"] and f["sangra"][c]))
+               for f in filas.values() for c in (0, 1) if f["bolsa"] and f["bolsa"][c] is not None]
     n = len(medidos)
+    niveles = [m[1] for m in medidos if m[1] is not None]
     return filas, n and {"sitios": n, "sangrado": round(100 * sum(m[2] for m in medidos) / n),
-                         "placa": round(100 * sum(m[3] for m in medidos) / n),
                          "sondaje": round(sum(m[0] for m in medidos) / n, 1),
-                         "nic": round(sum(m[0] - m[1] for m in medidos) / n, 1),
+                         "nic": round(sum(niveles) / len(niveles), 1) if niveles else "—",
                          "bolsas4": sum(m[0] >= 4 for m in medidos), "bolsas6": sum(m[0] >= 6 for m in medidos)}
 
 def leer_periodontograma(form, ausentes):
-    """Las filas que se escribieron en el formulario, por diente, y los dientes con algun valor fuera de rango."""
+    """Las filas escritas en la hoja, por (diente, examen), y los dientes con algún valor fuera de rango."""
     def numero(nombre, minimo, maximo):
         texto = form.get(nombre, "").strip()
         if not texto:
@@ -1918,95 +1920,64 @@ def leer_periodontograma(form, ausentes):
     filas, malos = {}, []
     for d in sorted(PERMANENTES - ausentes):
         try:
-            filas[d] = {"sondaje": [numero(f"s{d}_{i}", 0, 15) for i in range(6)],
-                        "margen": [numero(f"m{d}_{i}", -15, 15) for i in range(6)],
-                        "sangrado": [f"b{d}_{i}" in form for i in range(6)],
-                        "placa": [f"p{d}_{i}" in form for i in range(6)],
-                        "movilidad": numero(f"mov{d}", 0, 3), "furca": numero(f"fur{d}", 0, 3) or None,
-                        "impactacion": f"imp{d}" in form, "contacto_abierto": f"con{d}" in form}
+            for e, campos in CAMPOS_EXAMEN.items():
+                f = {COLUMNA_PERIO[c]: [numero(f"{c}{e}{cara}_{d}", *RANGOS_PERIO[c]) if c in campos else None
+                                        for cara in CARAS_PERIO] for c in COLUMNA_PERIO}
+                f["sangra"] = [f"sg{e}{cara}_{d}" in form for cara in CARAS_PERIO]
+                del_diente = e == 1  # lo del diente va con el examen inicial
+                f.update(movilidad=numero(f"mov{d}", 0, 3) if del_diente else None,
+                         furca=(numero(f"fur{d}", 0, 3) or None) if del_diente and d in FURCA else None,
+                         impactacion=del_diente and f"imp{d}" in form, contacto_abierto=del_diente and f"con{d}" in form)
+                filas[d, e] = f
         except ValueError:
             malos.append(d)
     return filas, malos
 
 def fila_vacia(f):
-    return (all(x is None for x in f["sondaje"] + f["margen"]) and not any(f["sangrado"] + f["placa"])
+    return (all(x is None for x in f["nivel"] + f["bolsa"] + f["mg"]) and not any(f["sangra"])
             and f["movilidad"] is None and not f["furca"] and not f["impactacion"] and not f["contacto_abierto"])
 
-def valores_de(filas):
-    """Lo guardado, con los nombres de los campos del formulario."""
+def valores_de(por_examen):
+    """Lo guardado de los dos exámenes ({examen: {diente: fila}}), con los nombres de los campos de la hoja."""
     v = {}
-    for d, f in filas.items():
-        for i in range(6):
-            for campo, lista in (("s", f["sondaje"]), ("m", f["margen"])):
-                if lista[i] is not None:
-                    v[f"{campo}{d}_{i}"] = str(lista[i])
-            for campo, lista in (("b", f["sangrado"]), ("p", f["placa"])):
-                if lista[i]:
-                    v[f"{campo}{d}_{i}"] = "1"
-        for campo in ("movilidad", "furca"):
-            if f[campo] is not None:
-                v[f"{campo[:3]}{d}"] = str(f[campo])
-        for campo in ("impactacion", "contacto_abierto"):
-            if f[campo]:
-                v[f"{campo[:3]}{d}"] = "1"
+    for e, filas in por_examen.items():
+        for d, f in filas.items():
+            for c, columna in COLUMNA_PERIO.items():
+                for i, cara in enumerate(CARAS_PERIO):
+                    if f[columna] and f[columna][i] is not None:
+                        v[f"{c}{e}{cara}_{d}"] = str(f[columna][i])
+            for i, cara in enumerate(CARAS_PERIO):
+                if f["sangra"] and f["sangra"][i]:
+                    v[f"sg{e}{cara}_{d}"] = "1"
+            if e == 1:
+                for campo in ("movilidad", "furca"):
+                    if f[campo] is not None:
+                        v[f"{campo[:3]}{d}"] = str(f[campo])
+                for campo in ("impactacion", "contacto_abierto"):
+                    if f[campo]:
+                        v[f"{campo[:3]}{d}"] = "1"
     return v
-
-def grafico_perio(dientes, filas, lingual, superior, ausentes):
-    """Lo que se dibuja de una cara de una arcada: las siluetas de los dientes, la linea del margen de la encia
-    (azul), la del fondo de la bolsa (roja), el area entre las dos y un punto rojo en cada sitio que sangra.
-    En el maxilar la raiz queda hacia arriba y en la mandibula hacia abajo."""
-    cej = 62 if superior else 50  # altura de la union amelocementaria en el dibujo
-    hacia_la_raiz = -1 if superior else 1
-    def y(mm):  # mm medidos desde la union amelocementaria hacia la raiz
-        return max(2, min(110, cej + hacia_la_raiz * MM * mm))
-    g = {"cej": cej, "rejilla": [cej + hacia_la_raiz * MM * mm for mm in range(2, 13, 2)], "dientes": [],
-         "margen": [], "bolsa": [], "areas": [], "sangra": []}
-    tramo = []
-    def cerrar_tramo():
-        if tramo:
-            g["margen"].append(" ".join(f"{x},{ym}" for x, ym, _ in tramo))
-            g["bolsa"].append(" ".join(f"{x},{yb}" for x, _, yb in tramo))
-            g["areas"].append(" ".join([f"{x},{ym}" for x, ym, _ in tramo] + [f"{x},{yb}" for x, _, yb in tramo[::-1]]))
-            tramo.clear()
-    for j, d in enumerate(dientes):
-        x0 = j * 3 * ANCHO_SITIO
-        g["dientes"].append({"tipo": tipo_de_diente(d), "ausente": d in ausentes,
-                             "transform": f"translate({x0 + 9} 8) scale(1.5)" if superior
-                             else f"translate({x0 + 9} 104) scale(1.5 -1.5)"})
-        f = None if d in ausentes else filas.get(d)
-        for k, i in enumerate(sitios_en_pantalla(d, lingual)):
-            if not f or f["sondaje"][i] is None:
-                cerrar_tramo()
-                continue
-            mg = f["margen"][i] or 0
-            x = x0 + k * ANCHO_SITIO + ANCHO_SITIO // 2
-            tramo.append((x, y(-mg), y(f["sondaje"][i] - mg)))  # margen negativo = recesion, hacia la raiz
-            if f["sangrado"][i]:
-                g["sangra"].append((x, y(-mg)))
-    cerrar_tramo()
-    return g
 
 
 @app.route("/pacientes/<int:pid>/periodontograma", methods=["GET", "POST"])
 def periodontograma(pid):
-    """Periodontograma: 6 sitios por diente (sondaje, margen, sangrado y placa), movilidad y furca. Lo llena el
-    estudiante a cargo y pide la revision con al menos una foto del paciente; el profesor lo aprueba o lo devuelve."""
+    """Periodontograma con el formato de la Facultad (hoja 1: NI, Bol y MG por cara, movilidad, furca, impactación
+    y contacto abierto, en dos exámenes con fecha; hoja 2: examen periodontal). Lo llena el estudiante a cargo y pide
+    la revisión con al menos una foto del paciente; el profesor lo aprueba o lo devuelve."""
     p = paciente(pid)
     if not p:
         return redirect(url_for("pacientes"))
     yo, _, rol = quien()
     editable = rol == "estudiante" and not p["finalizado_en"]
     ausentes = {f["diente"] for f in sql("SELECT diente FROM dientes WHERE paciente_id = %s AND estado = 'ausente'", pid)}
-    examen = request.args.get("examen", 1, type=int)
-    examen = examen if examen in EXAMENES else 1
-    aqui = url_for("periodontograma", pid=pid, examen=examen)
+    aqui = url_for("periodontograma", pid=pid)
     escrito = None
     accion = request.form.get("accion", "guardar")
     if request.method == "POST" and editable and accion == "pedir":
         if not sql("SELECT 1 FROM fotos WHERE paciente_id = %s AND tipo <> 'radiografia'", pid).fetchone():
             flash("Antes de pedir la revisión suba una foto del paciente (intraoral o extraoral).", "error")
         elif not periodontograma_de(pid, 1)[1]:
-            flash("Antes de pedir la revisión anote el sondaje del examen inicial.", "error")
+            flash("Antes de pedir la revisión anote las bolsas del examen inicial.", "error")
         elif sql("UPDATE pacientes SET perio_revision = 'pedida' WHERE id = %s"
                  " AND perio_revision IN ('', 'devuelta') RETURNING id", pid).fetchone():
             anotar(f"Pidió la revisión del periodontograma de {p['nombre']}")
@@ -2037,45 +2008,46 @@ def periodontograma(pid):
         return redirect(aqui + "#hoja2")
     if request.method == "POST" and editable and accion == "guardar":
         nuevas, malos = leer_periodontograma(request.form, ausentes)
-        fecha = request.form.get("fecha", "")
-        if fecha and not fecha_o_nada(fecha):
-            flash("Elija la fecha del examen en el calendario.", "error")
-            escrito = request.form
-        elif malos:
-            flash("Revise " + ("el diente " if len(malos) == 1 else "los dientes ") + ", ".join(map(str, malos))
-                  + ": sondaje de 0 a 15 mm, margen de -15 a 15 mm, movilidad de 0 a 3 y furca de 0 a 3.", "error")
+        fechas = {e: request.form.get(f"fecha{e}", "") for e in EXAMENES}
+        if any(f and not fecha_o_nada(f) for f in fechas.values()):
+            flash("Elija la fecha de cada examen en el calendario.", "error")
             escrito = request.form  # se vuelve a mostrar lo escrito, para no perderlo
+        elif malos:
+            flash("Revise " + ("el diente " if len(malos) == 1 else "los dientes ")
+                  + ", ".join(str(universal(d)) for d in malos)
+                  + ": NI de -15 a 30 mm, bolsa de 0 a 15 mm, MG de -15 a 15 mm, movilidad y furca de 0 a 3.", "error")
+            escrito = request.form
         else:
             with bd().transaction():
-                sql("DELETE FROM periodonto WHERE paciente_id = %s AND examen = %s", pid, examen)
-                for d, f in nuevas.items():
+                sql("DELETE FROM periodonto WHERE paciente_id = %s", pid)
+                for (d, e), f in nuevas.items():
                     if not fila_vacia(f):
-                        sql("INSERT INTO periodonto (paciente_id, diente, examen, movilidad, furca, sondaje, margen,"
-                            " sangrado, placa, impactacion, contacto_abierto) VALUES (%s, %s, %s, %s, %s, %s::smallint[],"
-                            " %s::smallint[], %s::boolean[], %s::boolean[], %s, %s)",
-                            pid, d, examen, f["movilidad"], f["furca"], f["sondaje"], f["margen"], f["sangrado"],
-                            f["placa"], f["impactacion"], f["contacto_abierto"])
-                # la fecha del examen (columna perio_fecha_1 o perio_fecha_2: examen es 1 o 2, ya validado)
-                sql(f"UPDATE pacientes SET perio_fecha_{examen} = %s WHERE id = %s", fecha or None, pid)
+                        sql("INSERT INTO periodonto (paciente_id, diente, examen, movilidad, furca, impactacion,"
+                            " contacto_abierto, nivel, bolsa, mg, sangra) VALUES (%s, %s, %s, %s, %s, %s, %s,"
+                            " %s::smallint[], %s::smallint[], %s::smallint[], %s::boolean[])",
+                            pid, d, e, f["movilidad"], f["furca"], f["impactacion"], f["contacto_abierto"],
+                            f["nivel"], f["bolsa"], f["mg"], f["sangra"])
+                sql("UPDATE pacientes SET perio_fecha_1 = %s, perio_fecha_2 = %s WHERE id = %s",
+                    fechas[1] or None, fechas[2] or None, pid)
                 # Si ya estaba aprobado y se cambia, el profesor lo tiene que volver a revisar
                 sql("UPDATE pacientes SET perio_revision = '' WHERE id = %s AND perio_revision = 'aprobada'", pid)
-                anotar(f"Actualizó el periodontograma ({EXAMENES[examen].lower()}) de {p['nombre']}")
+                anotar(f"Actualizó el periodontograma de {p['nombre']}")
             flash("Periodontograma guardado.", "ok")
             return redirect(aqui)
-    filas, indices = periodontograma_de(pid, examen)
-    arcadas = [{"nombre": nombre, "interna": "Palatino" if superior else "Lingual",
-                "dientes": [{"d": d, "ausente": d in ausentes, "furca": d in FURCA, "u": universal(d),
-                             "v": sitios_en_pantalla(d, False), "l": sitios_en_pantalla(d, True)} for d in lista],
-                "vestibular": grafico_perio(lista, filas, False, superior, ausentes),
-                "lingual": grafico_perio(lista, filas, True, superior, ausentes)}
-               for nombre, lista, superior in (("Maxilar superior", ARRIBA, True), ("Mandíbula", ABAJO, False))]
+    examenes = {e: periodontograma_de(pid, e) for e in EXAMENES}
+    # Como en la hoja: arriba del 1 al 16 (18 a 28) con la cara facial arriba y la palatina abajo; abajo del 32 al
+    # 17 (48 a 38) con la lingual arriba y la facial abajo
+    arcadas = [{"superior": superior, "arriba": arriba, "abajo": abajo,
+                "dientes": [{"d": d, "u": universal(d), "ausente": d in ausentes, "furca": d in FURCA,
+                             "tipo": tipo_de_diente(d)} for d in lista]}
+               for lista, superior, arriba, abajo in ((ARRIBA, True, ("v", "Facial"), ("l", "Palatino")),
+                                                      (ABAJO, False, ("l", "Lingual"), ("v", "Facial")))]
     return render_template("periodontograma.html", **comun(), p=p, nombre_de=nombre_de, revisiones=REVISIONES,
-                           editable=editable, arcadas=arcadas, indices=indices, ancho=48 * ANCHO_SITIO,
-                           examen=examen, examenes=EXAMENES, examen_perio=EXAMEN_PERIO, textos_perio=TEXTOS_PERIO,
-                           otro=periodontograma_de(pid, 3 - examen)[1], hoja2=p["perio_examen"] or {},
-                           fecha=p[f"perio_fecha_{examen}"],
+                           editable=editable, arcadas=arcadas, examenes=EXAMENES, examen_perio=EXAMEN_PERIO,
+                           textos_perio=TEXTOS_PERIO, simbolo_furca=SIMBOLO_FURCA, hoja2=p["perio_examen"] or {},
+                           indices={e: i for e, (_, i) in examenes.items()},
                            tipos_foto=TIPOS_FOTO, fotos=sql("SELECT tipo FROM fotos WHERE paciente_id = %s", pid).fetchall(),
-                           v=escrito if escrito is not None else valores_de(filas))
+                           v=escrito if escrito is not None else valores_de({e: f for e, (f, _) in examenes.items()}))
 
 
 def plan_de(pid):
@@ -3167,12 +3139,13 @@ def expediente_pdf(pid):
         fecha = p[f"perio_fecha_{examen}"]
         linea(nombre_examen + (f" del {fecha:%d/%m/%Y}" if fecha else ""), "Helvetica-Bold", 10)
         if indices:
-            linea(f"{indices['sitios']} sitios sondeados · sangrado al sondaje {indices['sangrado']} % · placa"
-                  f" {indices['placa']} % · sondaje promedio {indices['sondaje']} mm · NIC promedio {indices['nic']} mm",
-                  "Helvetica", 10)
-            bolsas = [f"{d} ({max(s for s in f['sondaje'] if s is not None)} mm)" for d, f in sorted(perio.items())
-                      if any(s is not None and s >= 4 for s in f["sondaje"])]
-            linea(f"Sitios con bolsa de 4 mm o más: {indices['bolsas4']}; de 6 mm o más: {indices['bolsas6']}.",
+            linea(f"{indices['sitios']} caras sondeadas · sangrado al sondeo {indices['sangrado']} % · bolsa"
+                  f" promedio {indices['sondaje']} mm · NI promedio {indices['nic']} mm", "Helvetica", 10)
+            # los dientes con la numeración de la hoja (Universal, 1 a 32)
+            bolsas = [f"{universal(d)} ({max(s for s in f['bolsa'] if s is not None)} mm)"
+                      for d, f in sorted(perio.items(), key=lambda df: universal(df[0]))
+                      if f["bolsa"] and any(s is not None and s >= 4 for s in f["bolsa"])]
+            linea(f"Caras con bolsa de 4 mm o más: {indices['bolsas4']}; de 6 mm o más: {indices['bolsas6']}.",
                   "Helvetica", 10)
             for i in range(0, len(bolsas), 10):  # la hoja no corta las lineas largas: 10 dientes por linea
                 linea(("Dientes con bolsa: " if i == 0 else "") + ", ".join(bolsas[i:i + 10]), "Helvetica", 10)

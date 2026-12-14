@@ -598,29 +598,33 @@ caso("El estudiante a cargo anota las observaciones; salen en el formato para im
 perio = f"/pacientes/{pid}/periodontograma"
 gabriel.post(odonto, data={"accion": "diente", "diente": "48", "estado": "ausente"})
 pagina = texto(gabriel.get(perio))
-caso("El periodontograma tiene los 6 sitios de cada diente; el ausente no se sondea",
-     'name="s16_5"' in pagina and 'name="s48_0"' not in pagina and "Ausente" in pagina)
+caso("Como en la hoja: numeración 1 a 32, una casilla por cara (NI, Bol y MG) y los dos exámenes; el ausente no se sondea",
+     all(f'name="{n}"' in pagina for n in ("bol1v_16", "ni1v_16", "mg1l_16", "bol2v_16", "ni2l_16"))
+     and 'name="mg2v_16"' not in pagina and 'name="bol1v_48"' not in pagina
+     and '<th>1<small title="Número FDI">18</small>' in pagina and '<th>32<small title="Número FDI">48</small>' in pagina)
 gabriel.post(perio, data={"accion": "pedir"})
-caso("Sin sondaje no se pide la revisión del periodontograma", paciente()["perio_revision"] == "")
-datos_perio = {"s16_0": "6", "s16_1": "3", "m16_0": "-2", "b16_0": "1", "p16_1": "1", "mov16": "1", "fur16": "2",
-               "s11_3": "2", "s48_0": "9"}
+caso("Sin bolsas anotadas no se pide la revisión del periodontograma", paciente()["perio_revision"] == "")
+datos_perio = {"bol1v_16": "6", "sg1v_16": "1", "ni1v_16": "8", "mg1v_16": "-2", "bol1l_16": "3", "mov16": "1", "fur16": "2",
+               "bol1l_11": "2", "bol1v_48": "9", "fecha1": "2026-11-02"}
 gabriel.post(perio, data=datos_perio)
-fila = uno("SELECT * FROM periodonto WHERE paciente_id = %s AND diente = 16", pid)
-caso("El estudiante guarda sondaje, margen, sangrado, placa, movilidad y furca; los vacíos no ocupan filas",
-     fila["sondaje"][:3] == [6, 3, None] and fila["margen"][0] == -2 and fila["sangrado"][0] and fila["placa"][1]
-     and fila["movilidad"] == 1 and fila["furca"] == 2 and cuantos("periodonto") == 2)
-pagina = texto(gabriel.get(perio))
-caso("Calcula los índices (sangrado, sondaje y NIC promedio) y dibuja las bolsas",
-     "33 %" in pagina and "3.7 mm" in pagina and "4.3 mm" in pagina and 'class="punto-sangrado"' in pagina
-     and 'class="linea-bolsa"' in pagina)
-mal = gabriel.post(perio, data={**datos_perio, "s16_0": "20"})
-caso("Un sondaje fuera de rango no se guarda y lo escrito no se pierde",
-     uno("SELECT sondaje FROM periodonto WHERE paciente_id = %s AND diente = 16", pid)["sondaje"][0] == 6
-     and 'value="20"' in texto(mal) and "Revise el diente 16" in texto(mal))
-profe.post(perio, data={"s21_0": "5"})
+del_examen = lambda d, e: uno("SELECT * FROM periodonto WHERE paciente_id = %s AND diente = %s AND examen = %s", pid, d, e)  # noqa: E731
+fila = del_examen(16, 1)
+caso("El estudiante guarda NI, Bol, MG y sangrado por cara, movilidad, furca y la fecha; los vacíos no ocupan filas",
+     fila["bolsa"] == [6, 3] and fila["nivel"] == [8, None] and fila["mg"] == [-2, None] and fila["sangra"] == [True, False]
+     and fila["movilidad"] == 1 and fila["furca"] == 2 and cuantos("periodonto") == 2
+     and str(paciente()["perio_fecha_1"]) == "2026-11-02")
+hoja_profe = texto(profe.get(perio))
+caso("El sangrado sale como un círculo alrededor de la bolsa y la furca con su símbolo (tipo II: Δ); calcula los índices",
+     '<span class="circulo alto">6</span>' in hoja_profe and '<span class="vista-oclusal">Δ</span>' in hoja_profe
+     and "02/11/2026" in hoja_profe
+     and all(x in hoja_profe for x in ("3 caras sondeadas", "sangrado al sondeo 33 %", "bolsa promedio 3.7 mm",
+                                       "NI promedio 8.0 mm")))
+mal = gabriel.post(perio, data={**datos_perio, "bol1v_16": "20"})
+caso("Una bolsa fuera de rango no se guarda, lo escrito no se pierde y el diente se nombra como en la hoja (16 = 3)",
+     del_examen(16, 1)["bolsa"][0] == 6 and 'value="20"' in texto(mal) and "Revise el diente 3:" in texto(mal))
+profe.post(perio, data={"bol1v_21": "5"})
 caso("El profesor ve el periodontograma pero no lo llena; otro estudiante no lo abre",
-     cuantos("periodonto") == 2 and "Guardar el examen inicial" not in texto(profe.get(perio))
-     and "4.3 mm" in texto(profe.get(perio)) and grace.get(perio).status_code == 302)
+     cuantos("periodonto") == 2 and "Guardar el periodontograma" not in hoja_profe and grace.get(perio).status_code == 302)
 base.execute("UPDATE fotos SET tipo = 'radiografia' WHERE paciente_id = %s", (pid,))
 gabriel.post(perio, data={"accion": "pedir"})
 caso("Sin una foto del paciente no se pide la revisión del periodontograma (una radiografía no cuenta)",
@@ -647,19 +651,18 @@ caso("El profesor aprueba el periodontograma, aparte del odontograma",
 gabriel.post(perio, data=datos_perio)
 caso("Si se cambia el periodontograma ya aprobado, hay que volver a pedir su revisión", paciente()["perio_revision"] == "")
 
-# Periodontograma de la Facultad: dos exámenes con fecha, la simbología del papel y la hoja 2
-reeval = f"{perio}?examen=2"
-del_examen = lambda d, e: uno("SELECT * FROM periodonto WHERE paciente_id = %s AND diente = %s AND examen = %s", pid, d, e)  # noqa: E731
-gabriel.post(reeval, data={"s16_0": "4", "imp16": "1", "con26": "1", "fecha": "2026-11-30"})
-caso("La reevaluación se guarda aparte, con su fecha y la impactación y el contacto abierto, sin tocar el examen inicial",
-     del_examen(16, 2)["sondaje"][0] == 4 and del_examen(16, 2)["impactacion"] and del_examen(26, 2)["contacto_abierto"]
-     and del_examen(16, 1)["sondaje"][0] == 6 and str(paciente()["perio_fecha_2"]) == "2026-11-30")
-gabriel.post(reeval, data={"s16_0": "5", "fecha": "30/11"})
-caso("La fecha del examen tiene que ser una fecha", del_examen(16, 2)["sondaje"][0] == 4)
-pagina = texto(gabriel.get(reeval))
-caso("Cada examen muestra sus índices y los del otro para comparar; bajo el FDI va el número Universal (18 = 1)",
-     "Reevaluación del 30/11/2026" in pagina and "Examen inicial: sangrado" in pagina
-     and 'title="Número Universal">1<' in pagina and 'name="imp16" value="1"' in pagina)
+# La reevaluación (NI y Bol), la impactación de alimentos y el contacto abierto
+gabriel.post(perio, data={**datos_perio, "bol2v_16": "4", "ni2v_16": "5", "imp16": "1", "con26": "1", "fecha2": "2026-11-30"})
+caso("La reevaluación se guarda aparte con su fecha (sin MG); la impactación y el contacto abierto van con el diente",
+     del_examen(16, 2)["bolsa"] == [4, None] and del_examen(16, 2)["nivel"] == [5, None] and del_examen(16, 2)["mg"] == [None, None]
+     and del_examen(16, 1)["bolsa"][0] == 6 and del_examen(16, 1)["impactacion"] and del_examen(26, 1)["contacto_abierto"]
+     and str(paciente()["perio_fecha_2"]) == "2026-11-30")
+gabriel.post(perio, data={**datos_perio, "bol2v_16": "5", "fecha2": "30/11"})
+caso("La fecha del examen tiene que ser una fecha", del_examen(16, 2)["bolsa"][0] == 4)
+hoja_profe = texto(profe.get(perio))
+caso("Los dos exámenes salen en la misma hoja, cada uno con su fecha, con ↓ y //",
+     "30/11/2026" in hoja_profe and "02/11/2026" in hoja_profe and "Reevaluación:</b> 1 caras sondeadas" in hoja_profe
+     and "↓" in hoja_profe and "//" in hoja_profe)
 gabriel.post(perio, data={"accion": "hoja2", "color": "Verde"})
 caso("En la hoja 2 solo se marcan las opciones del formato", paciente()["perio_examen"] == {})
 gabriel.post(perio, data={"accion": "hoja2", "color": "Rosa", "calculo": ["Supragingival", "Subgingival"],
@@ -668,6 +671,13 @@ profe.post(perio, data={"accion": "hoja2", "color": "Púrpura"})
 caso("La hoja 2 guarda encías, cálculo, diagnóstico y pronóstico; el profesor no la llena",
      paciente()["perio_examen"] == {"color": ["Rosa"], "calculo": ["Subgingival", "Supragingival"],
                                     "diagnostico": "Gingivitis inducida por placa", "pronostico": "Bueno"})
+base.execute("INSERT INTO periodonto (paciente_id, diente, examen, sondaje, margen, sangrado, placa) VALUES"
+             " (%s, 17, 2, '{3,5,NULL,2,NULL,NULL}', '{0,-1,NULL,1,NULL,NULL}', '{f,t,f,f,f,f}', '{f,f,f,f,f,f}')", (pid,))
+m.crear_tablas()
+viejo = del_examen(17, 2)
+caso("Al desplegar, lo anotado con 3 sitios por cara pasa a una casilla: la bolsa más profunda, su MG, el NI y el sangrado",
+     viejo["bolsa"] == [5, 2] and viejo["mg"] == [-1, 1] and viejo["nivel"] == [6, 1] and viejo["sangra"] == [True, False])
+base.execute("DELETE FROM periodonto WHERE paciente_id = %s AND diente = 17", (pid,))
 caso("El expediente en PDF sale con los dos exámenes y la hoja 2", gabriel.get(f"/pacientes/{pid}/expediente.pdf").data[:4] == b"%PDF")
 
 # Tarifario, tratamientos y estado de cuenta del estudiante
@@ -1221,7 +1231,7 @@ gabriel.post(odonto_rosa, data={"accion": "foto", "tipo": "radiografia", "foto":
 caso("Se suben radiografías junto a las fotos",
      uno("SELECT tipo FROM fotos WHERE paciente_id = %s", rosa["id"])["tipo"] == "radiografia")
 perio_rosa = f"/pacientes/{rosa['id']}/periodontograma"
-gabriel.post(perio_rosa, data={"s16_0": "3"})
+gabriel.post(perio_rosa, data={"bol1v_16": "3"})
 gabriel.post(perio_rosa, data={"accion": "pedir"})
 caso("Con solo una radiografía no se pide la revisión del periodontograma: falta una foto del paciente",
      uno("SELECT perio_revision FROM pacientes WHERE id = %s", rosa["id"])["perio_revision"] == "")

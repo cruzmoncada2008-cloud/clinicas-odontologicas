@@ -178,39 +178,37 @@ a.diente:hover .contorno { stroke: var(--azul); }
   .diente { font-size: 10px; }
 }
 
-/* periodontograma: 3 columnas por diente, alineadas con el grafico de abajo */
-.indices { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 12px; }
-.indices div { background: #fff; border: 1px solid var(--borde); border-left: 4px solid var(--verde); padding: 6px 10px;
-               min-width: 130px; color: var(--tenue); font-size: 12px; }
-.indices div.malo { border-left-color: #d32f2f; }
-.indices b { display: block; font-size: 19px; color: var(--texto); }
-.perio table { table-layout: fixed; width: calc(96px + 48 * 26px); }
-.perio col.etiqueta { width: 96px; }
-.perio col.sitio { width: 26px; }
-.perio th, .perio td { padding: 1px; border: 0; border-bottom: 1px solid #eef0f3; text-align: center; font-size: 12px; }
-.perio tbody th { text-align: left; font-weight: 600; padding-left: 6px; background: #f7f8f9; }
-.perio thead th { text-align: center; }
-.perio .par { background: #f6f8fb; }
+/* periodontograma: igual que la hoja de la Facultad, en verde, una casilla por diente en cada cara */
+.hoja-perio { --verde-hoja: #3f8a3a; }
+.hoja-perio h2 { color: var(--verde-hoja); border: 0; letter-spacing: .02em; }
+.simbologia-perio { display: inline-block; border: 1.5px solid var(--verde-hoja); padding: 6px 10px; margin: 4px 0 10px;
+                    font-size: 13px; line-height: 1.5; }
+.perio { border: 0; overflow-x: auto; }
+.perio table { table-layout: fixed; width: max(100%, 900px); border-collapse: collapse; margin-bottom: 18px;
+               border: 2px solid var(--verde-hoja); }
+.perio col.fecha-examen { width: 82px; }
+.perio col.etiqueta { width: 74px; }
+.perio th, .perio td { padding: 1px; border: 1px solid var(--verde-hoja); text-align: center; font-size: 12px; background: #fff; }
+.perio tbody th { font-weight: 600; color: #2f6b2b; }
+.perio th.fecha-examen { font-weight: 400; font-size: 11px; line-height: 1.3; }
+.perio tr.numeros th { background: #e8f2e6; font-weight: 700; }
+.perio tr.numeros small { display: block; font-weight: 400; font-size: 9px; color: var(--tenue); }
+.perio tr.dibujos td { padding: 0 2px; background: repeating-linear-gradient(#fff 0 3px, #e3efe1 3px 4px); }
+.perio tr.dibujos svg { display: block; width: 100%; max-width: 40px; height: 54px; margin: 0 auto; }
+.perio .contorno { fill: #fff; stroke: var(--verde-hoja); }
+.perio tr.oclusal td { font-weight: 700; font-size: 13px; }
+.perio tr.oclusal select { width: 100%; min-height: 0; padding: 0; font-size: 12px; }
+.perio tr.oclusal label { display: inline-block; font-size: 11px; font-weight: 400; }
 .perio input[type=number] { width: 100%; min-height: 0; padding: 2px 0; text-align: center; font-size: 12px;
-                            border: 1px solid #d3d8de; border-radius: 2px; -moz-appearance: textfield; appearance: textfield; }
+                            border: 0; background: transparent; -moz-appearance: textfield; }
 .perio input::-webkit-outer-spin-button, .perio input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.perio input.alto { color: #c62828; font-weight: 700; border-color: #e57373; }
-.perio input[type=checkbox] { margin: 0; width: 14px; height: 14px; }
-.perio input.sangrado { accent-color: #d32f2f; }
-.perio input.placa { accent-color: #1e63c4; }
-.perio .punto { font-size: 13px; line-height: 1; }
-.perio .punto.sangrado { color: #d32f2f; }
-.perio .punto.placa { color: #1e63c4; }
-.perio td.sin-diente { color: var(--tenue); font-size: 11px; }
-.perio tr.grafico td { padding: 0; }
-.perio tr.grafico svg { display: block; width: 100%; height: 112px; }
-.perio .mm { stroke: #eef1f5; stroke-width: 1; }
-.perio .cej { stroke: #9aa1a9; stroke-width: 1; stroke-dasharray: 4 3; }
-.perio .contorno { fill: #fbfbf8; stroke: #b6bcc3; }
-.bolsa-area { fill: rgba(211, 47, 47, .16); }
-.linea-margen { fill: none; stroke: #1e63c4; stroke-width: 2; }
-.linea-bolsa { fill: none; stroke: #d32f2f; stroke-width: 2; }
-.punto-sangrado { fill: #d32f2f; }
+.perio .alto { color: #c62828; font-weight: 700; }
+.perio input[type=checkbox] { margin: 0; width: 12px; height: 12px; accent-color: #d32f2f; }
+.perio label.sangra { display: block; line-height: 1; }
+/* sangrado al sondeo: un círculo alrededor del número de la bolsa */
+.perio .circulo { display: inline-block; min-width: 1.6em; border: 1.5px solid #d32f2f; border-radius: 50%; }
+.perio td:has(label.sangra input:checked) input[type=number] { outline: 1.5px solid #d32f2f; border-radius: 50%; }
+.perio td.sin-diente { background: #f3f5f3; }
 .fotos { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .fotos a { text-decoration: none; }
 .miniatura { display: block; width: 160px; height: 120px; object-fit: cover; border: 1px solid var(--borde); background: #f3f3f3; }
@@ -392,8 +390,8 @@ fieldset.abreviaturas { margin: 8px 0; }
   .odonto details:not(.temporales) { display: none; }
 }
 
-/* periodontograma: número Universal bajo el FDI, simbología del papel y la hoja 2 */
-.perio th small.universal { display: block; font-weight: 400; font-size: 10px; color: var(--tenue); }
-.simbolo-perio { color: var(--azul); }
+/* hoja 2 del periodontograma */
+.hoja2 h3 { color: #3f8a3a; margin: 16px 0 6px; }
+.radiograficos label { display: block; }
 .grupos-perio { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .grupos-perio label { display: block; }
