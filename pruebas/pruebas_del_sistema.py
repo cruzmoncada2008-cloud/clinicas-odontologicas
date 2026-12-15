@@ -80,8 +80,8 @@ caso("Sin sesion la pagina de pacientes manda a la entrada",
      m.app.test_client().get("/pacientes").headers["Location"].endswith("/"))
 caso("La política de privacidad se ve sin entrar (la pide Meta para WhatsApp)",
      "Política de privacidad" in texto(m.app.test_client().get("/privacidad")))
-caso("La base tiene sus 28 tablas (modelo v15, extensión, v16, abonos y cortes de la v17) y sus 4 vistas",
-     uno("SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()")["n"] == 28
+caso("La base tiene sus 29 tablas (modelo v15, extensión, v16, abonos, cortes y comentarios de la v17) y sus 4 vistas",
+     uno("SELECT count(*) AS n FROM pg_tables WHERE schemaname = current_schema()")["n"] == 29
      and uno("SELECT count(*) AS n FROM pg_views WHERE schemaname = current_schema()")["n"] == 4)
 caso("La clave se guarda cifrada, no en texto plano", uno("SELECT clave_hash FROM cuentas LIMIT 1")["clave_hash"] != "uam2026")
 caso("Con una clave equivocada no se entra",
@@ -878,18 +878,43 @@ caso("Al desplegar, cada recibo viejo pasa una sola vez a la cuenta del estudian
      uno("SELECT count(*) AS n FROM abonos WHERE numero = 'V-1' AND estudiante_id = %s", GABRIEL)["n"] == 1
      and saldo_de(GABRIEL) == Decimal("250.50"))
 
-# Comentarios: una pestaña que lleva al formulario de Google, para estudiantes y profesores
-m.COMENTARIOS = ""
-caso("Sin el enlace del formulario la pestaña Comentarios no aparece ni abre",
-     ">Comentarios<" not in texto(grace.get("/menu")) and grace.get("/comentarios").status_code == 302)
-m.COMENTARIOS = "https://forms.gle/formulario-de-prueba"
-pagina = texto(grace.get("/comentarios"))
-caso("El estudiante y el profesor ven la pestaña Comentarios, que abre el formulario en una pestaña nueva",
-     ">Comentarios<" in texto(grace.get("/menu")) and ">Comentarios<" in texto(profe.get("/menu"))
-     and 'href="https://forms.gle/formulario-de-prueba" target="_blank"' in pagina
-     and profe.get("/comentarios").status_code == 200)
-caso("La Facultad no tiene la pestaña Comentarios",
-     ">Comentarios<" not in texto(admin.get("/menu")) and admin.get("/comentarios").status_code == 302)
+# Comentarios sobre el sistema: los envían estudiantes y profesores; la Facultad los atiende y responde
+caso("Todos tienen la pestaña Comentarios",
+     all(">Comentarios<" in texto(c.get("/menu")) for c in (grace, profe, admin)))
+grace.post("/comentarios", data={"tipo": "queja", "texto": "Algo"})
+grace.post("/comentarios", data={"tipo": "falla", "texto": "  "})
+grace.post("/comentarios", data={"tipo": "falla", "texto": "No guarda", "pantalla": "Inventada"})
+grace.post("/comentarios", data={"tipo": "falla", "texto": "No guarda", "calificacion": "9"})
+grace.post("/comentarios", data={"tipo": "falla", "texto": "No guarda", "captura": (io.BytesIO(b"no"), "c.jpg")})
+caso("Un comentario necesita tipo y texto; la pantalla es de la lista, la calificación de 1 a 5 y la captura una imagen",
+     cuantos("comentarios") == 0)
+grace.post("/comentarios", data={"tipo": "falla", "pantalla": "Mis citas", "calificacion": "4",
+                                 "texto": "Al reprogramar una cita no cambia la hora", "captura": recibo_jpg()})
+profe.post("/comentarios", data={"tipo": "sugerencia", "texto": "Que avise por correo las citas por aprobar"})
+admin.post("/comentarios", data={"tipo": "duda", "texto": "La Facultad no envía, atiende"})
+nuevo = uno("SELECT * FROM comentarios WHERE cuenta_id = %s", GRACE)
+caso("El estudiante y el profesor envían comentarios, con pantalla, calificación y captura; la Facultad no los envía",
+     cuantos("comentarios") == 2 and nuevo["pantalla"] == "Mis citas" and nuevo["calificacion"] == 4 and nuevo["url"])
+caso("Cada quien ve solo los suyos; la Facultad ve todos y cuántos esperan en su pestaña",
+     "no cambia la hora" in texto(grace.get("/comentarios")) and "por correo" not in texto(grace.get("/comentarios"))
+     and "Comentarios (2)" in texto(admin.get("/menu")) and "por correo" in texto(admin.get("/comentarios"))
+     and "4.0 de 5" in texto(admin.get("/comentarios")))
+caso("La captura la ven quien la envió y la Facultad, nadie más",
+     grace.get(f"/comentarios/{nuevo['id']}.jpg").mimetype == "image/jpeg"
+     and admin.get(f"/comentarios/{nuevo['id']}.jpg").mimetype == "image/jpeg"
+     and profe.get(f"/comentarios/{nuevo['id']}.jpg").status_code == 302)
+grace.post("/comentarios", data={"id": nuevo["id"], "accion": "atender", "respuesta": "Yo misma"})
+caso("Solo la Facultad atiende comentarios", uno("SELECT atendido_en FROM comentarios WHERE id = %s", nuevo["id"])["atendido_en"] is None)
+admin.post("/comentarios", data={"id": nuevo["id"], "accion": "atender", "respuesta": "Ya se corrigió, gracias"})
+caso("La Facultad lo responde y lo marca atendido; quien lo envió ve la respuesta",
+     uno("SELECT atendido_por_id FROM comentarios WHERE id = %s", nuevo["id"])["atendido_por_id"] == ADMIN
+     and "Ya se corrigió, gracias" in texto(grace.get("/comentarios")) and "Comentarios (1)" in texto(admin.get("/menu")))
+caso("La Facultad filtra por tipo y por estado",
+     "no cambia la hora" not in texto(admin.get("/comentarios?estado=pendientes"))
+     and "por correo" not in texto(admin.get("/comentarios?tipo=falla")))
+admin.post("/comentarios", data={"id": nuevo["id"], "accion": "reabrir"})
+caso("Un comentario atendido se puede volver a abrir",
+     uno("SELECT atendido_en FROM comentarios WHERE id = %s", nuevo["id"])["atendido_en"] is None)
 
 # Inventario: la cantidad sale de los movimientos
 caso("Solo la Facultad lleva el inventario", grace.get("/inventario").status_code == 302)

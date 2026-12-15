@@ -1,12 +1,91 @@
 {% extends "plantilla-base.html" %}
 {% block titulo %}Comentarios - Clínicas Odontológicas{% endblock %}
 {% block contenido %}
+  {% if es_rol != "facultad" %}
   <h2>Comentarios para mejorar el sistema</h2>
-  <p>Cuéntenos cómo le fue usando el sistema: qué le costó encontrar, qué falló, qué le falta y qué cambiaría. Con sus
-     observaciones lo vamos mejorando.</p>
-  <p class="acciones" style="justify-content: flex-start">
-    <a class="btn" href="{{ formulario }}" target="_blank" rel="noopener noreferrer">Abrir el formulario de comentarios</a>
-  </p>
-  <p class="tenue">Se abre en una pestaña nueva, en Google Forms; puede llenarlo las veces que quiera. No escriba ahí
-     nombres ni datos de pacientes.</p>
+  <p>Cuéntenos qué falló, qué le costó encontrar, qué le falta o qué cambiaría. La Facultad lo revisa y le responde
+     aquí mismo.</p>
+  <form method="post" enctype="multipart/form-data">
+    <fieldset>
+      <legend>Nuevo comentario</legend>
+      <div class="campo"><span>¿Qué quiere contarnos? *</span>
+        <div class="opciones-tipo">
+          {% for v, nombre in tipos.items() %}
+          <label><input type="radio" name="tipo" value="{{ v }}" required{{ ' checked' if loop.first }}> {{ nombre }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="campo"><span>¿En qué pantalla?</span>
+        <select name="pantalla">
+          <option value="">No aplica</option>
+          {% for t in pantallas %}<option>{{ t }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="campo arriba"><span>¿Qué pasó? *</span>
+        <textarea name="texto" rows="5" required maxlength="{{ maximo }}" aria-describedby="ayuda-texto"
+                  placeholder="Ej.: al guardar el odontograma desde el celular me sale un error; esperaba que se guardara."></textarea></div>
+      <p class="tenue" id="ayuda-texto">Si algo falló, diga qué hizo, qué esperaba y qué pasó. No escriba nombres ni datos
+         de pacientes.</p>
+      <div class="campo"><span>Captura de pantalla</span>
+        <input type="file" name="captura" accept="image/jpeg,image/png" aria-label="Captura de pantalla (opcional)"></div>
+      <div class="campo"><span>¿Cómo califica el sistema?</span>
+        <div class="estrellas" role="radiogroup" aria-label="Calificación de 1 a 5 estrellas">
+          {% for n in range(5, 0, -1) %}
+          <input type="radio" id="estrella{{ n }}" name="calificacion" value="{{ n }}" aria-label="{{ n }} de 5 estrellas"><label for="estrella{{ n }}" title="{{ n }} de 5">★</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="acciones"><button class="btn">Enviar comentario</button></div>
+    </fieldset>
+  </form>
+  <h2>Mis comentarios</h2>
+  {% else %}
+  <h2>Comentarios de estudiantes y profesores</h2>
+  <p>{% if promedio.n %}Calificación promedio del sistema: <b>{{ promedio.p }} de 5</b> ({{ promedio.n }}
+     {{ "calificación" if promedio.n == 1 else "calificaciones" }}).{% else %}Todavía nadie ha calificado el sistema.{% endif %}</p>
+  <form method="get" class="en-linea">
+    <label for="tipo">Tipo</label>
+    <select id="tipo" name="tipo" data-enviar>
+      <option value="">Todos</option>
+      {% for v, nombre in tipos.items() %}<option value="{{ v }}"{{ ' selected' if filtro.tipo == v }}>{{ nombre }}</option>{% endfor %}
+    </select>
+    <label for="estado">Estado</label>
+    <select id="estado" name="estado" data-enviar>
+      <option value="">Todos</option>
+      <option value="pendientes"{{ ' selected' if filtro.estado == 'pendientes' }}>Pendientes</option>
+      <option value="atendidos"{{ ' selected' if filtro.estado == 'atendidos' }}>Atendidos</option>
+    </select>
+    <noscript><button class="btn chico">Filtrar</button></noscript>
+  </form>
+  {% endif %}
+
+  <div class="comentarios">
+    {% for c in lista %}
+    <article class="comentario{{ ' atendido' if c.atendido_en }}">
+      <p class="tenue">Nº {{ c.id }} · {{ c.cuando }}{% if es_rol == "facultad" %} · {{ c.nombre }} ({{ roles[c.rol] }}){% endif %}
+        · <b class="{{ 'rojo' if c.tipo == 'falla' else '' }}">{{ tipos[c.tipo] }}</b>{{ ' · ' ~ c.pantalla if c.pantalla }}
+        {% if c.calificacion %}· <span class="amarillo" title="{{ c.calificacion }} de 5">{{ "★" * c.calificacion }}</span>{% endif %}</p>
+      <p class="texto-comentario">{{ c.texto }}</p>
+      {% if c.url %}<p><a class="btn chico" href="{{ url_for('captura_comentario', cid=c.id) }}" target="_blank">Ver captura</a></p>{% endif %}
+      {% if c.atendido_en %}
+      <div class="respuesta"><b class="verde">Atendido</b> por {{ nombre_de(c.atendido_por_id) }}
+        el {{ c.atendido_en.astimezone(MANAGUA).strftime('%d/%m/%Y') }}{% if c.respuesta %}: {{ c.respuesta }}{% endif %}</div>
+      {% if es_rol == "facultad" %}
+      <form method="post" class="en-linea"><input type="hidden" name="id" value="{{ c.id }}">
+        <button class="btn chico" name="accion" value="reabrir">Volver a abrir</button></form>
+      {% endif %}
+      {% elif es_rol == "facultad" %}
+      <form method="post"><input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="accion" value="atender">
+        <textarea name="respuesta" rows="2" maxlength="{{ maximo }}" aria-label="Respuesta al comentario {{ c.id }}"
+                  placeholder="Respuesta (la ve quien lo envió). Ej.: ya se corrigió; gracias por avisar."></textarea>
+        <div class="acciones"><button class="btn chico">Marcar atendido</button></div></form>
+      {% else %}
+      <div class="respuesta amarillo">Pendiente: la Facultad todavía no lo revisa.</div>
+      {% endif %}
+    </article>
+    {% else %}
+    <p class="vacio"><b>{{ "Todavía no ha enviado comentarios" if es_rol != "facultad" else "No hay comentarios con esos filtros" }}</b>
+      {{ "Use el formulario de arriba." if es_rol != "facultad" else "Aparecen aquí cuando estudiantes y profesores los envían." }}</p>
+    {% endfor %}
+  </div>
 {% endblock %}

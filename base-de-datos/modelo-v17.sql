@@ -165,3 +165,26 @@ UPDATE periodonto SET nivel = ARRAY[bolsa[1] - coalesce(mg[1], 0), bolsa[2] - co
 WHERE nivel IS NULL AND bolsa IS NOT NULL;
 ALTER TABLE periodonto ALTER COLUMN sondaje DROP NOT NULL, ALTER COLUMN margen DROP NOT NULL,
                        ALTER COLUMN sangrado DROP NOT NULL, ALTER COLUMN placa DROP NOT NULL;
+
+-- ============ Comentarios sobre el sistema ============
+-- Lo que estudiantes y profesores reportan para mejorar el sistema (antes iba a un formulario de Google): una
+-- falla, una sugerencia o una duda, en qué pantalla, con una captura opcional y cómo calificarían el sistema. La
+-- Facultad lo atiende y responde; quien lo envió ve la respuesta
+CREATE TABLE IF NOT EXISTS comentarios (
+    id               serial PRIMARY KEY,
+    cuenta_id        int NOT NULL REFERENCES cuentas (id) ON DELETE RESTRICT,
+    tipo             text NOT NULL CHECK (tipo IN ('falla', 'sugerencia', 'duda')),
+    pantalla         text NOT NULL DEFAULT '',
+    texto            text NOT NULL CHECK (texto <> ''),
+    calificacion     smallint CHECK (calificacion BETWEEN 1 AND 5),
+    url              text,                                       -- captura, en el almacén privado
+    creado_en        timestamptz NOT NULL DEFAULT now(),
+    respuesta        text NOT NULL DEFAULT '',
+    atendido_por_id  int REFERENCES cuentas (id) ON DELETE RESTRICT,
+    atendido_en      timestamptz,
+    CHECK ((atendido_por_id IS NULL) = (atendido_en IS NULL))
+);
+CREATE INDEX IF NOT EXISTS comentarios_cuenta_id_idx ON comentarios (cuenta_id);
+CREATE INDEX IF NOT EXISTS comentarios_atendido_por_id_idx ON comentarios (atendido_por_id);
+CREATE OR REPLACE TRIGGER rol_atendido BEFORE INSERT OR UPDATE ON comentarios
+    FOR EACH ROW EXECUTE FUNCTION revisar_rol('atendido_por_id', 'facultad');

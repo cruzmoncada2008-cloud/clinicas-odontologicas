@@ -395,3 +395,17 @@ fieldset.abreviaturas { margin: 8px 0; }
 .radiograficos label { display: block; }
 .grupos-perio { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .grupos-perio label { display: block; }
+
+/* comentarios: calificación con estrellas (sin JavaScript) y tarjetas con su respuesta */
+.opciones-tipo { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.estrellas { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; }
+.estrellas input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.estrellas label { font-size: 28px; line-height: 1; color: #c9ced4; cursor: pointer; padding: 0 2px; }
+.estrellas input:checked ~ label, .estrellas label:hover, .estrellas label:hover ~ label { color: #f5a623; }
+.estrellas input:focus-visible + label { outline: 2px solid var(--azul); border-radius: 3px; }
+.comentarios { display: grid; gap: 10px; margin-top: 10px; }
+.comentario { background: #fff; border: 1px solid var(--borde); border-left: 4px solid #f5a623; border-radius: 3px; padding: 8px 12px; }
+.comentario.atendido { border-left-color: var(--verde); }
+.comentario p { margin: 4px 0; }
+.texto-comentario { white-space: pre-line; }
+.comentario .respuesta { background: #f7f8f9; border-radius: 3px; padding: 6px 10px; margin: 6px 0; }

@@ -2,7 +2,7 @@
 
 Necesita:  pip install -r requirements.txt
 Variables: DATABASE_URL (cadena de conexión de Neon), SECRET_KEY, el almacenamiento de las fotos (ALMACEN_*, ver
-           abajo) y, opcionales, CLAVE_INICIAL, SITIO y COMENTARIOS
+           abajo) y, opcionales, CLAVE_INICIAL y SITIO
 Ejecutar:  python prototipo.py   (crea las tablas si no existen)
 """
 import atexit
@@ -56,11 +56,6 @@ CORREO_PENDIENTE = "@correo-pendiente.uam"  # correo provisional de una cuenta q
 # Dirección pública del sistema: es la que va en el QR de las clases, para que abra desde el celular del
 # estudiante aunque el profesor tenga el sistema abierto en otra dirección (por ejemplo, localhost)
 SITIO = os.environ.get("SITIO", "https://clinicas-odontologicas-uam.fly.dev").rstrip("/")
-# Enlace del formulario de Google donde estudiantes y profesores dejan sus observaciones para mejorar el
-# sistema. Si se deja vacío (o no es una dirección https), la pestaña Comentarios no aparece
-COMENTARIOS = os.environ.get("COMENTARIOS", "https://docs.google.com/forms/d/e/1FAIpQLSe1BhT__8TPsUv_Iowl4nalISPvR-"
-                                            "0GqE3LUA0LYqvooZVDjw/viewform").strip()
-COMENTARIOS = COMENTARIOS if COMENTARIOS.startswith("https://") else ""
 ROLES = {"profesor": "Profesor", "estudiante": "Estudiante", "facultad": "Facultad"}
 # Pestanas de cada rol: (nombre, endpoint). La bitacora la revisan el profesor y la Facultad
 MENUS = {"estudiante": [("Inicio", "menu"), ("Mis pacientes", "pacientes"), ("Mis citas", "citas"), ("Clínicas", "salas"),
@@ -73,7 +68,7 @@ MENUS = {"estudiante": [("Inicio", "menu"), ("Mis pacientes", "pacientes"), ("Mi
          "facultad": [("Inicio", "menu"), ("Pacientes", "pacientes"), ("Citas", "citas"), ("Clínicas", "salas"),
                       ("Tarifario", "tarifario"), ("Inventario", "inventario"), ("Cuentas", "administrar_cuentas"),
                       ("Grupos", "clases"), ("Requisitos", "control"), ("Estado de cuenta", "estado_de_cuenta"),
-                      ("Bitácora", "bitacora")]}
+                      ("Comentarios", "comentarios"), ("Bitácora", "bitacora")]}
 QUE_HACE = {"estudiante": ["Entrar al grupo de su profesor con el código QR que él le da",
                            "Registrar a sus pacientes y la razón por la que vienen",
                            "Agendar sus citas (las aprueba su profesor), confirmarlas, reprogramarlas o cancelarlas",
@@ -993,7 +988,8 @@ def comun():
     if rol == "facultad":  # la Facultad ve en la pestana cuantas clinicas fallan y cuantos materiales se acaban
         avisos = sql("SELECT (SELECT count(*) FROM reportes WHERE resuelto_en IS NULL) AS salas,"
                      " (SELECT count(*) FROM existencias WHERE reponer) AS inventario,"
-                     " (SELECT count(*) FROM solicitudes WHERE estado = 'pendiente') AS solicitudes").fetchone()
+                     " (SELECT count(*) FROM solicitudes WHERE estado = 'pendiente') AS solicitudes,"
+                     " (SELECT count(*) FROM comentarios WHERE atendido_en IS NULL) AS comentarios").fetchone()
     elif rol == "profesor":  # y el profesor, lo que espera su firma o su aprobacion, solo de sus estudiantes
         avisos = sql("SELECT (SELECT count(*) FROM tratamientos t JOIN citas c ON c.id = t.cita_id"
                      " WHERE t.verificado_por_id IS NULL AND es_profesor_de(%s, c.estudiante_id)) AS control,"
@@ -1007,8 +1003,7 @@ def comun():
                      " p.id = k.paciente_id WHERE k.atendido_en IS NULL AND p.estudiante_id = %s AND p.eliminado_en IS NULL)"
                      " AS menu FROM pacientes WHERE estudiante_id = %s AND rechazo <> ''"
                      " AND finalizado_en IS NULL AND eliminado_en IS NULL", yo, yo).fetchone()
-    pestanas = [(f"{t} ({avisos[e]})" if avisos.get(e) else t, e) for t, e in MENUS[rol]
-                if e != "comentarios" or COMENTARIOS]
+    pestanas = [(f"{t} ({avisos[e]})" if avisos.get(e) else t, e) for t, e in MENUS[rol]]
     return {"yo": yo, "cif": cuentas()[yo]["cif"], "nombre": nombre, "rol": ROLES[rol], "es_rol": rol,
             "pestanas": pestanas, "fallas": avisos.get("salas", 0), "bajos": avisos.get("inventario", 0),
             "solicitudes_pendientes": avisos.get("solicitudes", 0)}
@@ -2948,12 +2943,73 @@ def control():
                            alumno=cuentas().get(elegido), turnos=turnos_de(elegido) if elegido else [])
 
 
-@app.route("/comentarios")
+TIPOS_COMENTARIO = {"falla": "Algo falló", "sugerencia": "Sugerencia", "duda": "Duda"}
+COMENTARIO_MAXIMO = 2000  # caracteres de un comentario o de la respuesta
+
+
+@app.route("/comentarios", methods=["GET", "POST"])
 def comentarios():
-    """Lleva al formulario de Google donde estudiantes y profesores dejan sus observaciones del sistema."""
-    if not COMENTARIOS or ("Comentarios", "comentarios") not in MENUS[quien()[2]]:
-        return redirect(url_for("menu"))
-    return render_template("comentarios.html", **comun(), formulario=COMENTARIOS)
+    """Comentarios para mejorar el sistema. El estudiante y el profesor cuentan qué falló, qué sugieren o qué no
+    entienden, en qué pantalla, con una captura opcional, y ven la respuesta. La Facultad los lee, los filtra, los
+    responde y los marca atendidos."""
+    yo, _, rol = quien()
+    filtro = {k: request.args.get(k, "") for k in ("tipo", "estado")}
+    if request.method == "POST" and rol != "facultad":
+        tipo, pantalla = request.form.get("tipo"), request.form.get("pantalla", "")
+        texto = request.form.get("texto", "").strip()
+        calificacion = request.form.get("calificacion", type=int)
+        archivo = request.files.get("captura")
+        imagen = foto_jpeg(archivo) if archivo and archivo.filename else None
+        if tipo not in TIPOS_COMENTARIO or not texto or len(texto) > COMENTARIO_MAXIMO:
+            flash(f"Elija el tipo y cuente qué pasó (hasta {COMENTARIO_MAXIMO} caracteres).", "error")
+        elif pantalla not in ("", *(t for t, _ in MENUS[rol]), "Otra"):
+            flash("Elija la pantalla de la lista.", "error")
+        elif calificacion is not None and not 1 <= calificacion <= 5:
+            flash("La calificación va de 1 a 5 estrellas.", "error")
+        elif archivo and archivo.filename and not imagen:
+            flash("La captura tiene que ser JPG o PNG de hasta 5 MB.", "error")
+        else:
+            sql("INSERT INTO comentarios (cuenta_id, tipo, pantalla, texto, calificacion, url) VALUES (%s, %s, %s, %s, %s, %s)",
+                yo, tipo, pantalla, texto, calificacion, guardar_archivo("comentarios", imagen) if imagen else None)
+            anotar(f"Envió un comentario ({TIPOS_COMENTARIO[tipo].lower()}" + (f", en {pantalla}" if pantalla else "") + ")")
+            flash("¡Gracias! La Facultad lo revisa y le responde aquí mismo.", "ok")
+        return redirect(url_for("comentarios"))
+    if request.method == "POST":  # la Facultad responde y lo marca atendido, o lo vuelve a abrir
+        cid, accion = request.form.get("id", type=int), request.form.get("accion")
+        respuesta = request.form.get("respuesta", "").strip()[:COMENTARIO_MAXIMO]
+        if accion == "atender":
+            c = sql("UPDATE comentarios SET respuesta = %s, atendido_por_id = %s, atendido_en = now() WHERE id = %s"
+                    " AND atendido_en IS NULL RETURNING id", respuesta, yo, cid).fetchone()
+            if c:
+                anotar(f"Atendió el comentario Nº {cid}" + (f": {respuesta}" if respuesta else ""))
+                flash(f"Comentario Nº {cid} atendido.", "ok")
+        elif accion == "reabrir":
+            if sql("UPDATE comentarios SET atendido_por_id = NULL, atendido_en = NULL WHERE id = %s"
+                   " AND atendido_en IS NOT NULL RETURNING id", cid).fetchone():
+                anotar(f"Volvió a abrir el comentario Nº {cid}")
+                flash(f"Comentario Nº {cid} abierto otra vez.", "ok")
+        return redirect(url_for("comentarios", **{k: v for k, v in filtro.items() if v}))
+    lista = sql("SELECT c.*, k.nombre, k.rol, to_char(c.creado_en AT TIME ZONE 'America/Managua', 'DD/MM/YYYY HH24:MI')"
+                " AS cuando FROM comentarios c JOIN cuentas k ON k.id = c.cuenta_id"
+                " WHERE (%s OR c.cuenta_id = %s) AND (%s = '' OR c.tipo = %s)"
+                " AND (%s = '' OR (c.atendido_en IS NULL) = (%s = 'pendientes'))"
+                " ORDER BY c.atendido_en IS NOT NULL, c.id DESC LIMIT 300",
+                rol == "facultad", yo, filtro["tipo"], filtro["tipo"], filtro["estado"], filtro["estado"]).fetchall()
+    promedio = sql("SELECT round(avg(calificacion), 1) AS p, count(calificacion) AS n FROM comentarios").fetchone()
+    return render_template("comentarios.html", **comun(), lista=lista, tipos=TIPOS_COMENTARIO, filtro=filtro,
+                           pantallas=[t for t, _ in MENUS[rol]] + ["Otra"], maximo=COMENTARIO_MAXIMO,
+                           promedio=promedio, nombre_de=nombre_de, roles=ROLES)
+
+
+@app.route("/comentarios/<int:cid>.jpg")
+def captura_comentario(cid):
+    # La ven quien envió el comentario y la Facultad
+    yo, _, rol = quien()
+    c = sql("SELECT url FROM comentarios WHERE id = %s AND url IS NOT NULL AND (%s OR cuenta_id = %s)",
+            cid, rol == "facultad", yo).fetchone()
+    if not c:
+        return redirect(url_for("comentarios"))
+    return ver_archivo(c["url"])
 
 
 @app.route("/bitacora")
